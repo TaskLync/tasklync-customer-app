@@ -49,7 +49,7 @@ export const FAQAccordionItem: React.FC<FAQAccordionItemProps> = ({ item, isExpa
           {item.question}
         </Text>
         <Animated.View style={[styles.chevron, chevronStyle]}>
-          <ChevronDownIcon size={18} color={colors.textMuted} strokeWidth={2} />
+          <ChevronDownIcon size={18} color={colors.iconSecondary} strokeWidth={2} />
         </Animated.View>
       </Pressable>
 

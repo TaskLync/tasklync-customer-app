@@ -42,7 +42,7 @@ export const RecentSearchesSection: React.FC<RecentSearchesSectionProps> = ({
           accessibilityRole="button"
           accessibilityLabel={`Search for ${term}`}
         >
-          <ClockIcon size={16} strokeWidth={2} color={colors.textMuted} />
+          <ClockIcon size={16} strokeWidth={2} color={colors.iconSecondary} />
           <Text style={styles.term} numberOfLines={1} maxFontSizeMultiplier={1.3}>
             {term}
           </Text>
@@ -56,7 +56,7 @@ export const RecentSearchesSection: React.FC<RecentSearchesSectionProps> = ({
             accessibilityRole="button"
             accessibilityLabel={`Remove ${term} from recent searches`}
           >
-            <CloseIcon size={15} color={colors.textMuted} />
+            <CloseIcon size={15} color={colors.iconSecondary} />
           </Pressable>
         </Pressable>
       ))}

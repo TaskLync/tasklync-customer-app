@@ -138,7 +138,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
         hitSlop={12}
         pointerEvents={value.length > 0 ? 'auto' : 'none'}
       >
-        <CloseIcon size={12} color={colors.textMuted} />
+        <CloseIcon size={12} color={colors.iconSecondary} />
       </AnimatedPressable>
     </AnimatedView>
   );

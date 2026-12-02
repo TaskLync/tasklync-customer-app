@@ -63,7 +63,7 @@ export function RouteErrorBoundary({ error, retry }: RouteErrorBoundaryProps) {
           accessibilityRole="button"
           accessibilityLabel="Go to Home"
         >
-          <HomeIcon size={16} color={colors.textPrimary} />
+          <HomeIcon size={16} color={colors.iconPrimary} />
           <Text style={styles.homeButtonText}>Go to home</Text>
         </Pressable>
       </View>

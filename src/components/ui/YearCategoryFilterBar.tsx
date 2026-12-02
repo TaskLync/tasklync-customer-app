@@ -9,7 +9,7 @@ import {
   Pressable,
 } from 'react-native';
 import { CheckIcon, ChevronDownIcon, CloseIcon } from './Icon/icons';
-import { fontFamily, fontSize, radius, spacing, shadows } from '../../design';
+import { fontFamily, fontSize, radius, spacing, shadows, layout } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 export interface YearCategoryFilterBarProps {
@@ -84,7 +84,7 @@ export const YearCategoryFilterBar: React.FC<YearCategoryFilterBarProps> = ({
           </Text>
           <ChevronDownIcon
             size={14}
-            color={selectedYear !== 'all' ? colors.primaryDark : colors.textMuted}
+            color={selectedYear !== 'all' ? colors.iconActive : colors.iconSecondary}
           />
         </TouchableOpacity>
 
@@ -105,7 +105,7 @@ export const YearCategoryFilterBar: React.FC<YearCategoryFilterBarProps> = ({
           </Text>
           <ChevronDownIcon
             size={14}
-            color={selectedCategory !== 'all' ? colors.primaryDark : colors.textMuted}
+            color={selectedCategory !== 'all' ? colors.iconActive : colors.iconSecondary}
           />
         </TouchableOpacity>
 
@@ -121,7 +121,7 @@ export const YearCategoryFilterBar: React.FC<YearCategoryFilterBarProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Reset all filters"
           >
-            <CloseIcon size={13} color={colors.textSecondary} />
+            <CloseIcon size={13} color={colors.iconSecondary} />
             <Text style={styles.clearBtnText}>Reset</Text>
           </TouchableOpacity>
         )}
@@ -144,7 +144,7 @@ export const YearCategoryFilterBar: React.FC<YearCategoryFilterBarProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
-                <CloseIcon size={18} color={colors.textSecondary} />
+                <CloseIcon size={18} color={colors.iconSecondary} />
               </TouchableOpacity>
             </View>
 
@@ -196,7 +196,7 @@ export const YearCategoryFilterBar: React.FC<YearCategoryFilterBarProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
-                <CloseIcon size={18} color={colors.textSecondary} />
+                <CloseIcon size={18} color={colors.iconSecondary} />
               </TouchableOpacity>
             </View>
 
@@ -269,7 +269,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.sm,
     paddingVertical: 4,
-    gap: 3,
+    gap: layout.iconGapCompact,
   },
   clearBtnText: {
     fontFamily: fontFamily.jakarta.medium,

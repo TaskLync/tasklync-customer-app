@@ -106,7 +106,7 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
 
           {/* Web interactive notice badge */}
           <View style={styles.webNoticeBadge}>
-            <NavigationIcon size={13} color={colors.primaryDark} />
+            <NavigationIcon size={13} color={colors.iconPrimary} />
             <Text style={styles.webNoticeText}>
               Click anywhere on map to reposition pin
             </Text>

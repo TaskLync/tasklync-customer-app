@@ -138,6 +138,11 @@ const SERVER_MESSAGES: Record<string, string> = {
   COUPON_NO_LONGER_AVAILABLE: 'This coupon just ran out. Continue without it or try another.',
   COUPON_ATTEMPTS_LOCKED: 'Too many wrong codes. Try again in a few minutes.',
   COUPON_NOT_STACKABLE: 'Only one discount can be used per booking.',
+  COUPON_EXPIRED: 'This coupon has expired.',
+  COUPON_NOT_STARTED: "This coupon isn't active yet.",
+  COUPON_INACTIVE: "This coupon isn't available right now.",
+  COUPON_USAGE_LIMIT_REACHED: 'This coupon has reached its usage limit.',
+  COUPON_NOT_AVAILABLE_FOR_BOOKING: "This coupon can't be used on this booking.",
   PROMOTION_NO_LONGER_AVAILABLE: 'This offer just ran out. Continue without it.',
 };
 
@@ -174,12 +179,17 @@ export function classifyCreateDiscountFailure(code: unknown): CreateDiscountFail
     case 'COUPON_NO_LONGER_AVAILABLE':
     case 'PROMOTION_NO_LONGER_AVAILABLE':
     case 'COUPON_ATTEMPTS_LOCKED':
+    case 'COUPON_USAGE_LIMIT_REACHED': // used up between preview and confirm: same as "just ran out"
       return 'continue_without';
     case 'COUPON_NOT_VALID':
     case 'COUPON_NOT_APPLICABLE':
     case 'COUPON_MIN_AMOUNT':
     case 'COUPON_NOT_FIRST_BOOKING':
     case 'COUPON_USER_LIMIT_REACHED':
+    case 'COUPON_EXPIRED':
+    case 'COUPON_NOT_STARTED':
+    case 'COUPON_INACTIVE':
+    case 'COUPON_NOT_AVAILABLE_FOR_BOOKING':
       return 'clear';
     default:
       return null;

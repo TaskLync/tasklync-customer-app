@@ -222,7 +222,7 @@ export const Chip: React.FC<ChipProps> = ({
               return (
                 <IconComponent
                   size={size === 'xs' ? 12 : 14}
-                  color={variant === 'filter' && selected ? (tone === 'neutral' ? colors.textPrimary : colors.pureWhite) : colors.textMuted}
+                  color={variant === 'filter' && selected ? (tone === 'neutral' ? colors.iconPrimary : colors.pureWhite) : colors.iconSecondary}
                 />
               );
             })()

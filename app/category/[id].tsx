@@ -112,7 +112,7 @@ export default function CategoryScreen() {
         >
           <ChevronLeftIcon
             size={24}
-            color={colors.primary}
+            color={colors.iconPrimary}
           />
         </Pressable>
         <Text

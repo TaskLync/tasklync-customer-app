@@ -31,7 +31,7 @@ export const CartHeader: FC<CartHeaderProps> = ({ itemCount }) => {
         accessibilityRole="button"
         accessibilityLabel="Go back"
       >
-        <ArrowLeftIcon size={22} color={colors.textPrimary} />
+        <ArrowLeftIcon size={22} color={colors.iconPrimary} />
       </Pressable>
 
       <View style={styles.titleContainer}>

@@ -11,7 +11,7 @@ export interface BookingReviewPromptProps {
 }
 
 export function BookingReviewPrompt({ bookingId, workerId }: BookingReviewPromptProps) {
-  const { colors, palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { data: eligibility, isLoading } = useReviewEligibility(bookingId);
@@ -91,7 +91,7 @@ export function BookingReviewPrompt({ bookingId, workerId }: BookingReviewPrompt
   if (eligibility.isExpired) {
     return (
       <View style={styles.bannerExpired}>
-        <ClockIcon size={16} color={palette.gray400} />
+        <ClockIcon size={16} color={colors.iconSecondary} />
         <Text style={styles.expiredText}>Review window for this booking has closed (14 days passed).</Text>
       </View>
     );

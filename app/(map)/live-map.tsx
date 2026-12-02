@@ -8,6 +8,8 @@ import {
   FAISALABAD_CENTER,
 } from '../../src/config/serviceArea.config';
 import { useLocation } from '../../src/hooks/useLocation';
+import { useLocationAvailability } from '../../src/hooks/useLocationAvailability';
+import { useLocationStore } from '../../src/store/location.store';
 import { useMapFilterStore } from '../../src/store/mapFilter.store';
 import { useNearbyWorkers } from '../../src/hooks/useNearbyWorkers';
 import { useMapCamera } from '../../src/hooks/useMapCamera';
@@ -41,6 +43,10 @@ export default function LiveMapScreen() {
     refreshLocation,
     openSettings,
   } = useLocation({ autoFetch: true });
+  // Only act on permission once it was read this session (the persisted value can be stale).
+  const permissionChecked = useLocationStore((s) => s.permissionChecked);
+  const canAskAgain = useLocationStore((s) => s.canAskAgain);
+  const { requestPermission, enableServices } = useLocationAvailability();
   const { selectedCategory, resetFilter } = useMapFilterStore();
 
   const {
@@ -202,13 +208,15 @@ export default function LiveMapScreen() {
       <MapTopBar showSearchBar={true} />
 
       {/* Floating Permission Warning Pill */}
-      {(!isPermissionGranted || !isServicesEnabled) && (
+      {permissionChecked && (!isPermissionGranted || !isServicesEnabled) && (
         <Pressable
           style={styles.locationBanner}
-          onPress={async () => {
-            const res = await requestLocation();
-            if (!res.granted && !res.canAskAgain) {
-              openSettings();
+          onPress={() => {
+            if (!isPermissionGranted) {
+              if (canAskAgain) void requestPermission();
+              else openSettings();
+            } else {
+              void enableServices();
             }
           }}
           accessibilityRole="button"

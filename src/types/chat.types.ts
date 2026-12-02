@@ -81,6 +81,9 @@ export interface ChatHistoryResponse {
 export interface ChatMediaUploadResponse {
   media_url: string;
   media_thumbnail_url?: string | undefined;
+  /** Real pixel size of the stored original (chat-service); sent back as message metadata. */
+  media_width?: number | undefined;
+  media_height?: number | undefined;
 }
 
 export type ConversationFilterTab = 'all' | 'active' | 'unread';

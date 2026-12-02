@@ -18,15 +18,8 @@ import {
   GestureDetector,
 } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  BellIcon,
-  CalendarCheckIcon,
-  ChatIcon,
-  CreditCardIcon,
-  SparklesIcon,
-  StarIcon,
-} from '../ui/Icon/icons';
-import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
+import { NotificationIcon } from '../notification/NotificationIcon';
+import { useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 export interface InAppBannerData {
   id: string;
@@ -60,7 +53,6 @@ export const InAppBanner = React.memo(function InAppBanner({
   onDismiss,
   duration = 4000,
 }: InAppBannerProps) {
-  const { colors, palette } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
   const translateY = useSharedValue(-120);
@@ -114,26 +106,6 @@ export const InAppBanner = React.memo(function InAppBanner({
     opacity: opacity.value,
   }));
 
-  const getCategoryIcon = () => {
-    const cat = (data.category || '').toLowerCase();
-    if (cat.includes('chat') || cat.includes('message')) {
-      return <ChatIcon size={18} color={colors.textInfo} strokeWidth={2.2} />;
-    }
-    if (cat.includes('booking')) {
-      return <CalendarCheckIcon size={18} color={colors.primaryDark} strokeWidth={2.2} />;
-    }
-    if (cat.includes('payment')) {
-      return <CreditCardIcon size={18} color={colors.warningMedium} strokeWidth={2.2} />;
-    }
-    if (cat.includes('review')) {
-      return <StarIcon size={18} color={colors.starFilled} strokeWidth={2.2} />;
-    }
-    if (cat.includes('marketing') || cat.includes('promo')) {
-      return <SparklesIcon size={18} color={palette.purple600} strokeWidth={2.2} />;
-    }
-    return <BellIcon size={18} color={colors.primaryDark} strokeWidth={2.2} />;
-  };
-
   return (
     <GestureDetector gesture={panGesture}>
       <Animated.View
@@ -153,7 +125,13 @@ export const InAppBanner = React.memo(function InAppBanner({
           accessibilityLabel={`Notification: ${data.title}, ${data.body}`}
         >
           {/* Icon Badge */}
-          <View style={styles.iconContainer}>{getCategoryIcon()}</View>
+          <NotificationIcon
+            category={data.category ?? null}
+            templateKey={data.data?.template_key ?? data.data?.templateKey ?? null}
+            size={18}
+            containerSize={40}
+            style={styles.iconContainer}
+          />
 
           {/* Text Details */}
           <View style={styles.textContainer}>
@@ -199,15 +177,7 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     backgroundColor: colors.bgSubtle,
   },
   iconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.bgSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
     marginRight: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   textContainer: {
     flex: 1,

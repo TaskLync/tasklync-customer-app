@@ -18,6 +18,14 @@ export interface BookingFooterCTAProps {
   loading?: boolean;
   onPress: () => void;
   accessibilityLabel?: string;
+  /**
+   * 'overlay' (default): pinned over the screen bottom; the screen reserves space under its content.
+   * 'inline': a normal last child of a keyboard-avoiding column, so it sits above the keyboard and never
+   * covers a focused field. Used by screens with text inputs (booking review).
+   */
+  placement?: 'overlay' | 'inline';
+  /** With the keyboard open it covers the system navigation area: only a small clearance is needed. */
+  keyboardVisible?: boolean;
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -30,6 +38,8 @@ export const BookingFooterCTA: React.FC<BookingFooterCTAProps> = ({
   loading = false,
   onPress,
   accessibilityLabel,
+  placement = 'overlay',
+  keyboardVisible = false,
 }) => {
   const { palette } = useAppTheme();
   const styles = useThemedStyles(createStyles);
@@ -56,10 +66,10 @@ export const BookingFooterCTA: React.FC<BookingFooterCTAProps> = ({
     transform: [{ scale: scale.value }],
   }));
 
-  const bottomPadding = insets.bottom > 0 ? insets.bottom + 14 : 20;
+  const bottomPadding = keyboardVisible ? 12 : insets.bottom > 0 ? insets.bottom + 14 : 20;
 
   return (
-    <View style={[styles.container, { paddingBottom: bottomPadding }]}>
+    <View style={[styles.container, placement === 'inline' && styles.inline, { paddingBottom: bottomPadding }]}>
       <View style={styles.innerContainer}>
         {/* Optional Subtext / Summary info */}
         {subtext !== undefined && (
@@ -118,6 +128,10 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 24,
     zIndex: 100,
+  },
+  inline: {
+    position: 'relative',
+    zIndex: 0,
   },
   innerContainer: {
     flexDirection: 'row',

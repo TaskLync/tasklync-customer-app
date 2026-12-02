@@ -7,7 +7,7 @@ import { useAddresses } from '../../hooks/useAddresses';
 import { AddressCard } from './AddressCard';
 import { AddressCardSkeleton } from './AddressCardSkeleton';
 import { SkeletonGroup } from '../ui/Skeleton/Skeleton';
-import { fontFamily } from '../../design';
+import { fontFamily, layout } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 export interface AddressListProps {
@@ -162,7 +162,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   retryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: layout.iconGapCompact,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 8,

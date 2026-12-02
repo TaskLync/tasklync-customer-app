@@ -14,14 +14,14 @@ export const NotificationPreferenceGroup: React.FC<NotificationPreferenceGroupPr
   preferences,
   onToggle,
 }) => {
-  const { palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.container}>
       {/* 1. Booking Updates */}
       <ToggleRow
         label="Booking updates"
-        icon={<BellIcon size={18} color={palette.gray500} />}
+        icon={<BellIcon size={18} color={colors.iconSecondary} />}
         value={preferences.push.booking_updates}
         onValueChange={() => onToggle('push.booking_updates')}
       />
@@ -31,7 +31,7 @@ export const NotificationPreferenceGroup: React.FC<NotificationPreferenceGroupPr
       {/* 2. Chat Messages */}
       <ToggleRow
         label="Chat messages"
-        icon={<ChatIcon size={18} color={palette.gray500} />}
+        icon={<ChatIcon size={18} color={colors.iconSecondary} />}
         value={preferences.push.chat_messages}
         onValueChange={() => onToggle('push.chat_messages')}
       />
@@ -41,7 +41,7 @@ export const NotificationPreferenceGroup: React.FC<NotificationPreferenceGroupPr
       {/* 3. Promotions & Offers */}
       <ToggleRow
         label="Promotions & offers"
-        icon={<TagIcon size={18} color={palette.gray500} />}
+        icon={<TagIcon size={18} color={colors.iconSecondary} />}
         value={preferences.push.promotions}
         onValueChange={() => onToggle('push.promotions')}
       />
@@ -52,7 +52,7 @@ export const NotificationPreferenceGroup: React.FC<NotificationPreferenceGroupPr
       <ToggleRow
         label="SMS confirmations only"
         subtitle="Critical alerts & security codes"
-        icon={<SmartphoneIcon size={18} color={palette.gray500} />}
+        icon={<SmartphoneIcon size={18} color={colors.iconSecondary} />}
         value={preferences.sms.booking_confirmations}
         onValueChange={() => onToggle('sms.booking_confirmations')}
       />

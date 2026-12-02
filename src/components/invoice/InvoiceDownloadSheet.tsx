@@ -66,7 +66,7 @@ export const InvoiceDownloadSheet: React.FC<InvoiceDownloadSheetProps> = ({ visi
                 accessibilityState={{ busy: rowWorking, disabled: working }}
               >
                 <View style={styles.iconBox}>
-                  <Icon size={20} color={colors.textPrimary} />
+                  <Icon size={20} color={colors.iconPrimary} />
                 </View>
                 <View style={styles.rowText}>
                   <Text style={styles.rowTitle} numberOfLines={1}>{opt.title}</Text>

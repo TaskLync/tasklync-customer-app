@@ -6,6 +6,7 @@ import { isGenericWorkerName } from '../../services/api/booking.api';
 import { WorkerProfileLink } from '../worker/WorkerProfileLink';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
+import { layout } from '@design/spacing';
 const AVATAR_SIZE = 48;
 
 interface BookingWorkerRowProps {
@@ -163,7 +164,7 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   agencyBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3.5,
+    gap: layout.iconGapMicro,
     backgroundColor: colors.bgHover,
     paddingHorizontal: 6.5,
     paddingVertical: 2,

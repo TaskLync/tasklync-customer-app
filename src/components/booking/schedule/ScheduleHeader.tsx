@@ -37,7 +37,7 @@ export const ScheduleHeader: React.FC<ScheduleHeaderProps> = ({
         accessibilityRole="button"
         accessibilityLabel="Go back"
       >
-        <ChevronLeftIcon size={26} color={colors.textPrimary} strokeWidth={2.2} />
+        <ChevronLeftIcon size={26} color={colors.iconPrimary} strokeWidth={2.2} />
       </Pressable>
       <View style={styles.titleContainer}>
         <Text style={styles.title}>{title}</Text>

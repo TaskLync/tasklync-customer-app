@@ -292,6 +292,10 @@ export interface BookingTrackData {
   worker_longitude?: number | undefined;
   /** ISO timestamp of the worker position (spec 9.7 `last_updated_at`); absent when unknown. */
   last_updated_at?: string | undefined;
+  /** Straight-line distance from the worker to the job site, metres (server-computed). */
+  distance_to_site_m?: number | undefined;
+  /** Rough city-traffic ETA in minutes — an ESTIMATE, always label it as such. */
+  eta_minutes?: number | undefined;
 }
 
 /**

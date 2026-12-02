@@ -122,7 +122,7 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
-                <CloseIcon size={20} color={colors.textSecondary} />
+                <CloseIcon size={20} color={colors.iconSecondary} />
               </Pressable>
             </View>
 

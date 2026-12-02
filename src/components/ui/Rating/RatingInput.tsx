@@ -147,7 +147,7 @@ const StarItem: React.FC<{
   disabled: boolean;
   onPress: () => void;
 }> = React.memo(function StarItem({ index, currentValue, size, disabled, onPress }) {
-  const { palette } = useAppTheme();
+  const { colors, palette } = useAppTheme();
   const isFilled = index <= currentValue;
   const scale = useSharedValue(1);
 
@@ -178,7 +178,7 @@ const StarItem: React.FC<{
       <Animated.View style={animatedStyle}>
         <StarIcon
           size={size}
-          color={isFilled ? palette.warning : palette.gray300}
+          color={isFilled ? palette.warning : colors.iconDisabled}
           fill={isFilled ? palette.warning : 'transparent'}
           strokeWidth={2}
         />

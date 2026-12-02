@@ -61,7 +61,7 @@ const MapFallback = ({
   return (
   <View style={styles.fallbackContainer}>
     <View style={styles.iconCircle}>
-      <LocationOffIcon size={32} color={palette.gray500} strokeWidth={2} />
+      <LocationOffIcon size={32} color={colors.iconSecondary} strokeWidth={2} />
     </View>
 
     <Text style={styles.title}>Map Preview Unavailable</Text>
@@ -76,7 +76,7 @@ const MapFallback = ({
         accessibilityRole="button"
         accessibilityLabel="Retry loading map"
       >
-        <RefreshIcon size={16} color={colors.textPrimary} />
+        <RefreshIcon size={16} color={colors.iconPrimary} />
         <Text style={styles.retryText}>Retry Map</Text>
       </Pressable>
 

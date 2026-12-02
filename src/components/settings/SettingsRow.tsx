@@ -23,7 +23,7 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
   onPress,
   accessibilityLabel,
 }) => {
-  const { palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const isInteractive = Boolean(onPress);
 
@@ -62,7 +62,7 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
       <View style={styles.trailingContainer}>
         {rightElement}
         {showChevron && (
-          <ChevronRightIcon size={18} color={palette.gray400} style={styles.chevron} />
+          <ChevronRightIcon size={18} color={colors.iconSecondary} style={styles.chevron} />
         )}
       </View>
     </View>

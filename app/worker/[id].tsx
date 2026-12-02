@@ -20,6 +20,7 @@ import { WorkerStats } from '@components/worker/WorkerStats';
 import { WorkerBio } from '@components/worker/WorkerBio';
 import { WorkerSkillList } from '@components/worker/WorkerSkillList';
 import { WorkerServicesSection } from '@components/worker/WorkerServicesSection';
+import { CustomQuoteCard } from '@components/custom-requests/CustomQuoteCard';
 import {
   WorkerProfileStickyFooter,
   getWorkerProfileFooterHeight,
@@ -32,11 +33,7 @@ import { ImageViewer } from '@components/common/ImageViewer';
 import { BlockWorkerSheet } from '../../src/components/worker/BlockWorkerSheet';
 import { useBlockWorker } from '../../src/hooks/useBlockWorker';
 import { getPersistedBookings } from '../../src/services/api/booking.api';
-import {
-  ArrowLeftIcon,
-  ChevronRightIcon,
-  DocumentEditIcon,
-} from '../../src/components/ui/Icon/icons';
+import { ArrowLeftIcon } from '../../src/components/ui/Icon/icons';
 
 import {
   SkeletonWorkerProfileHero,
@@ -55,6 +52,8 @@ import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme/use
 import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
 import { showAlert } from '../../src/components/feedback/AppAlert';
 import { useBookNow } from '../../src/hooks/useBookNow';
+import { canBookFutureSlot } from '../../src/utils/bookNow';
+import { profileLoadMessage } from '../../src/utils/workerProfileLoad';
 import { BookNowServiceSheet } from '../../src/components/worker/BookNowServiceSheet';
 import { WorkerConflictModal } from '../../src/components/cart/WorkerConflictModal';
 import { useCartStore } from '../../src/store/cart.store';
@@ -88,8 +87,18 @@ export default function WorkerProfileScreen() {
 
   const blockWorkerMutation = useBlockWorker();
 
-  const { worker, skills, services, isServicesLoading, isLoading, isError, refetch } =
-    useWorkerProfile(id || '');
+  const {
+    worker,
+    skills,
+    services,
+    isServicesLoading,
+    isServicesError,
+    isServicesEmpty,
+    retryServices,
+    isLoading,
+    failure,
+    refetch,
+  } = useWorkerProfile(id || '');
   const {
     reviews: previewReviews,
     summary,
@@ -185,7 +194,7 @@ export default function WorkerProfileScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <ArrowLeftIcon size={20} color={colors.textPrimary} strokeWidth={2.2} />
+            <ArrowLeftIcon size={20} color={colors.iconPrimary} strokeWidth={2.2} />
           </Pressable>
         </View>
         {/* One SkeletonGroup = one animated node for the whole page. */}
@@ -210,21 +219,30 @@ export default function WorkerProfileScreen() {
     );
   }
 
-  if (isError || !worker) {
+  // Nothing to show yet. Only a confirmed 404 is "not found"; a slow, dropped or failed request is a
+  // retryable problem. (With data on screen, a failed background refresh keeps the profile visible.)
+  if (!worker) {
+    const kind = failure ?? 'UNKNOWN';
+    const copy = profileLoadMessage(kind);
     return (
       <SafeAreaView style={styles.errorContainer} edges={['top', 'bottom']}>
         <EmptyState
-          type="no-workers"
-          title="Worker Profile Not Found"
-          description="This service worker is unavailable or does not exist."
-          actionLabel="Try again"
-          onAction={() => refetch()}
+          type={kind === 'NOT_FOUND' ? 'no-workers' : kind === 'OFFLINE' ? 'no-internet' : 'server-error'}
+          title={copy.title}
+          description={copy.description}
+          actionLabel={kind === 'NOT_FOUND' ? 'Go back' : kind === 'AUTH' ? 'Sign in' : 'Try again'}
+          onAction={() => {
+            if (kind === 'NOT_FOUND') handleBack();
+            else if (kind === 'AUTH') router.push('/(auth)/phone' as any);
+            else refetch();
+          }}
         />
       </SafeAreaView>
     );
   }
 
-  const isAvailable = worker.availabilityStatus === 'AVAILABLE';
+  // Bookable for a future slot (a worker on a job now still is); not "online right now".
+  const isAvailable = canBookFutureSlot(worker.availabilityStatus);
 
   // Prefer the review-service summary; fall back to the profile's own counters (both are backend data).
   const summaryTotal = summary ? summary.totalReviews ?? (summary as any).total ?? 0 : undefined;
@@ -296,32 +314,29 @@ export default function WorkerProfileScreen() {
             workerVerified={worker.isVerified}
             startingPrice={worker.startingPrice}
             isLoading={isServicesLoading}
+            isError={isServicesError}
+            isEmpty={isServicesEmpty}
+            onRetry={retryServices}
             style={styles.section}
-            footer={
-              <Pressable
-                style={({ pressed }) => [styles.customQuoteRow, pressed && styles.pressed]}
-                onPress={() =>
-                  router.push({
-                    pathname: '/custom-request/new' as any,
-                    params: {
-                      workerId: worker.id,
-                      categoryId: worker.categories?.[0] || '',
-                    },
-                  })
-                }
-                accessibilityRole="button"
-              >
-                <View style={styles.customQuoteIcon}>
-                  <DocumentEditIcon size={16} color={colors.primaryDark} strokeWidth={2.2} />
-                </View>
-                <View style={styles.customQuoteTextCol}>
-                  <Text style={styles.customQuoteTitle}>Need something else?</Text>
-                  <Text style={styles.customQuoteSubtitle}>Request a custom quote</Text>
-                </View>
-                <ChevronRightIcon size={18} color={colors.textMuted} />
-              </Pressable>
-            }
           />
+
+          {/* Custom quote: the second way to hire, as its own section right after the fixed-price services. */}
+          {!isServicesLoading ? (
+            <CustomQuoteCard
+              providerName={worker.name}
+              hasFixedServices={!isServicesEmpty && !isServicesError}
+              onPress={() =>
+                router.push({
+                  pathname: '/custom-request/new' as any,
+                  params: {
+                    workerId: worker.id,
+                    categoryId: worker.categories?.[0] || '',
+                  },
+                })
+              }
+              style={styles.section}
+            />
+          ) : null}
 
           {portfolioImages.length > 0 && (
             <View style={[styles.section, styles.fullBleed]}>
@@ -496,41 +511,6 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   },
   reviewList: {
     marginTop: 4,
-  },
-  customQuoteRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginTop: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: colors.bgSection,
-  },
-  pressed: {
-    backgroundColor: colors.bgHover,
-  },
-  customQuoteIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgHover,
-  },
-  customQuoteTextCol: {
-    flex: 1,
-  },
-  customQuoteTitle: {
-    fontFamily: typography.fontFamily.jakarta.semiBold,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  customQuoteSubtitle: {
-    fontFamily: typography.fontFamily.jakarta.regular,
-    fontSize: 12.5,
-    color: colors.textSecondary,
-    marginTop: 1,
   },
   errorContainer: {
     flex: 1,

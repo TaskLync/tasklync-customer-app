@@ -67,7 +67,7 @@ export const CompanyCircleItem: React.FC<CompanyCircleItemProps> = ({
       accessibilityLabel={`${displayName}, service company`}
       accessibilityHint="Tap to view company profile and services"
     >
-      {/* Circular Logo Container */}
+      {/* Rounded-square logo tile */}
       <View style={styles.logoWrapper}>
         {!showFallback ? (
           <Image
@@ -103,8 +103,10 @@ const createStyles = ({ colors, companyTokens }: AppTheme) => StyleSheet.create(
     width: companyTokens.dimensions.homeLogoSize,
     height: companyTokens.dimensions.homeLogoSize,
     borderRadius: companyTokens.dimensions.homeLogoRadius,
+    // iOS: smooth "squircle" corners like app icons (ignored on Android, which keeps the plain radius).
+    borderCurve: 'continuous',
     backgroundColor: colors.bgCard,
-    borderWidth: 1.5,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: companyTokens.colors.borderSubtle,
     overflow: 'hidden',
     alignItems: 'center',
@@ -114,7 +116,6 @@ const createStyles = ({ colors, companyTokens }: AppTheme) => StyleSheet.create(
   logoImage: {
     width: '100%',
     height: '100%',
-    borderRadius: companyTokens.dimensions.homeLogoRadius,
   },
   fallbackContainer: {
     width: '100%',

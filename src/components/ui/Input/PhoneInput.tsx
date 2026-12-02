@@ -50,7 +50,7 @@ export const PhoneInput = ({
         >
           <Text style={styles.flag}>{countryFlag}</Text>
           <Text style={styles.code}>{countryCode}</Text>
-          <ChevronDownIcon size={14} color={colors.textMuted} />
+          <ChevronDownIcon size={14} color={colors.iconSecondary} />
         </Pressable>
         <View style={styles.divider} />
         <RNTextInput

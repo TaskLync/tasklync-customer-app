@@ -1,6 +1,5 @@
-import { useEffect, useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { View, StyleSheet, FlatList, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
-import { useQueryClient } from '@tanstack/react-query';
 import { SkeletonCategoryGrid } from '../ui/Skeleton';
 import { ServiceCategoryCard } from '../service/ServiceCategoryCard';
 import { useCategories } from '../../hooks/useCategories';
@@ -8,7 +7,6 @@ import { Category } from '../../types/category.types';
 import { CATEGORY_VISIBLE_COUNT, getCategoryCarouselLayout } from './categoryCarouselLayout';
 
 export const CategoryGrid = () => {
-  const queryClient = useQueryClient();
   const { categories, isLoading, error } = useCategories();
   const { width: windowWidth } = useWindowDimensions();
 
@@ -23,16 +21,9 @@ export const CategoryGrid = () => {
     setMeasuredWidth((prev) => (prev !== null && Math.abs(prev - w) < 0.5 ? prev : w));
   }, []);
 
-  const visibleCategories = useMemo(() => categories?.slice(0, 6) || [], [categories]);
-
-  useEffect(() => {
-    // Prefetch individual category queries on mount
-    visibleCategories.forEach((category) => {
-      queryClient.prefetchQuery({
-        queryKey: ['category', category.id],
-      });
-    });
-  }, [visibleCategories, queryClient]);
+  // Every active category the admin panel publishes is shown (no fixed cap): the carousel shows four at a
+  // time and scrolls for the rest, so a newly added category appears automatically, in its sort order.
+  const visibleCategories = useMemo(() => categories ?? [], [categories]);
 
   const renderItem = useCallback(
     ({ item, index }: { item: Category; index: number }) => (

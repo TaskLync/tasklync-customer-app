@@ -126,7 +126,7 @@ export default function InvoiceScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={22} color={colors.textPrimary} />
+          <ArrowLeftIcon size={22} color={colors.iconPrimary} />
         </Pressable>
 
         <Text style={styles.headerTitle} numberOfLines={1} accessibilityRole="header">
@@ -143,7 +143,7 @@ export default function InvoiceScreen() {
             accessibilityLabel="Download invoice"
             accessibilityState={{ disabled: !actionsEnabled }}
           >
-            <DownloadIcon size={21} color={actionsEnabled ? colors.textPrimary : colors.textDisabled} />
+            <DownloadIcon size={21} color={actionsEnabled ? colors.iconPrimary : colors.iconDisabled} />
           </Pressable>
           <Pressable
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
@@ -157,7 +157,7 @@ export default function InvoiceScreen() {
             {sharing ? (
               <ActivityIndicator size="small" color={colors.textSecondary} />
             ) : (
-              <ShareIcon size={20} color={actionsEnabled ? colors.textPrimary : colors.textDisabled} />
+              <ShareIcon size={20} color={actionsEnabled ? colors.iconPrimary : colors.iconDisabled} />
             )}
           </Pressable>
         </View>

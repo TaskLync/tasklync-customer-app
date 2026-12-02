@@ -53,7 +53,7 @@ export const ContactOptionRow: React.FC<ContactOptionRowProps> = ({ channel, tit
       accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
     >
       <View style={styles.iconBox}>
-        <Icon size={20} color={colors.textSecondary} strokeWidth={1.8} />
+        <Icon size={20} color={colors.iconSecondary} strokeWidth={1.8} />
       </View>
 
       <View style={styles.textBox}>
@@ -67,7 +67,7 @@ export const ContactOptionRow: React.FC<ContactOptionRowProps> = ({ channel, tit
         ) : null}
       </View>
 
-      <ChevronRightIcon size={18} color={colors.textMuted} strokeWidth={2} />
+      <ChevronRightIcon size={18} color={colors.iconSecondary} strokeWidth={2} />
     </Pressable>
   );
 };

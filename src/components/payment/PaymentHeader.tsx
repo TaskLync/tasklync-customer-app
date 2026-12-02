@@ -43,7 +43,7 @@ export const PaymentHeader: React.FC<PaymentHeaderProps> = ({
           accessibilityLabel="Go back"
           testID="payment-header-back"
         >
-          <ArrowLeftIcon size={20} color={colors.textPrimary} strokeWidth={2.2} />
+          <ArrowLeftIcon size={20} color={colors.iconPrimary} strokeWidth={2.2} />
         </Pressable>
       ) : (
         // Same footprint as the button so the title stays optically centred.

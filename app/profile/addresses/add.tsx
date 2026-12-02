@@ -255,42 +255,50 @@ export default function AddEditAddressScreen() {
     if (isEditMode) return;
     let cancelled = false;
     (async () => {
-      const state = await locationService.checkLocationState();
-      if (cancelled || !state.granted || !state.servicesEnabled) return;
-      if (!liveLocation && !userInteractedRef.current) {
-        // Instant, battery-free centring while the fresh fix converges.
-        const hint = await locationService.getMapCentreHint();
-        if (!cancelled && hint && !userInteractedRef.current && !useLocationStore.getState().liveLocation) {
-          centreOnApproximate(hint);
+      try {
+        const state = await locationService.checkLocationState();
+        if (cancelled || !state.granted || !state.servicesEnabled) return;
+        if (!liveLocation && !userInteractedRef.current) {
+          // Instant, battery-free centring while the fresh fix converges.
+          const hint = await locationService.getMapCentreHint();
+          if (!cancelled && hint && !userInteractedRef.current && !useLocationStore.getState().liveLocation) {
+            centreOnApproximate(hint);
+          }
         }
+        const res = await locationService.acquireFreshGPSPosition({ mayShowUserSettingsDialog: false });
+        if (cancelled) return;
+        trackLocationEvent('location_acquire', {
+          outcome: res.success ? 'ok' : res.error.code,
+          accuracy_m: res.success ? res.location.accuracy : res.error.accuracy ?? null,
+          precision: res.success ? res.precision ?? 'unknown' : state.precision,
+        });
+        if (!res.success) {
+          if (res.error.approximateLocation && !userInteractedRef.current) centreOnApproximate(res.error.approximateLocation);
+          return;
+        }
+        const coords = { lat: res.location.lat, lng: res.location.lng };
+        useLocationStore.getState().setLiveLocation(coords);
+        if (userInteractedRef.current) return;
+        if (!validateServiceArea(coords).isServiceable) return;
+        const region: MapRegion = {
+          latitude: coords.lat,
+          longitude: coords.lng,
+          latitudeDelta: 0.005,
+          longitudeDelta: 0.005,
+        };
+        setCurrentRegion(region);
+        animateTo(region, 400);
+        setLastPickedCoords(coords);
+        setPinOrigin({ origin: 'gps', point: coords, accuracy: res.location.accuracy, placeId: null });
+        setMapBanner(null);
+        fetchImmediately(coords.lat, coords.lng);
+      } catch (err: any) {
+        // Auto-centring is a convenience: a failure here must never take the screen down. The customer
+        // can still search or tap "Use my location". Reported, not swallowed.
+        if (cancelled) return;
+        console.warn('[AddAddress] automatic location failed:', err?.message ?? err);
+        trackLocationEvent('location_auto_failed', { reason: String(err?.code ?? err?.message ?? 'unknown').slice(0, 80) });
       }
-      const res = await locationService.acquireFreshGPSPosition({ mayShowUserSettingsDialog: false });
-      if (cancelled) return;
-      trackLocationEvent('location_acquire', {
-        outcome: res.success ? 'ok' : res.error.code,
-        accuracy_m: res.success ? res.location.accuracy : res.error.accuracy ?? null,
-        precision: res.success ? res.precision ?? 'unknown' : state.precision,
-      });
-      if (!res.success) {
-        if (res.error.approximateLocation && !userInteractedRef.current) centreOnApproximate(res.error.approximateLocation);
-        return;
-      }
-      const coords = { lat: res.location.lat, lng: res.location.lng };
-      useLocationStore.getState().setLiveLocation(coords);
-      if (userInteractedRef.current) return;
-      if (!validateServiceArea(coords).isServiceable) return;
-      const region: MapRegion = {
-        latitude: coords.lat,
-        longitude: coords.lng,
-        latitudeDelta: 0.005,
-        longitudeDelta: 0.005,
-      };
-      setCurrentRegion(region);
-      animateTo(region, 400);
-      setLastPickedCoords(coords);
-      setPinOrigin({ origin: 'gps', point: coords, accuracy: res.location.accuracy, placeId: null });
-      setMapBanner(null);
-      fetchImmediately(coords.lat, coords.lng);
     })();
     return () => {
       cancelled = true;
@@ -625,7 +633,7 @@ export default function AddEditAddressScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <ArrowLeftIcon size={20} color={colors.textPrimary} strokeWidth={2.4} />
+            <ArrowLeftIcon size={20} color={colors.iconPrimary} strokeWidth={2.4} />
           </Pressable>
 
           {/* Floating Search Input */}

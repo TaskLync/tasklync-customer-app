@@ -213,7 +213,7 @@ export default function DisputeScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={22} color={colors.textPrimary} />
+          <ArrowLeftIcon size={22} color={colors.iconPrimary} />
         </TouchableOpacity>
 
         <Text style={styles.headerTitle}>Raise a Dispute</Text>

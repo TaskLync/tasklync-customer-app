@@ -16,7 +16,7 @@ import { fontFamily } from '../../design/typography';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 export const HomeHeader = () => {
-  const { palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const authUser = useAuthStore((state) => state.user);
@@ -123,7 +123,7 @@ export const HomeHeader = () => {
         >
           <LocationIcon
             size={20}
-            color="#16A05D"
+            color={colors.iconPrimary}
             strokeWidth={2.2}
           />
           {isResolvingLocation ? (
@@ -135,7 +135,7 @@ export const HomeHeader = () => {
               {displayLocation}
             </Text>
           )}
-          <ChevronDownIcon size={14} color={palette.gray400} strokeWidth={2.2} style={styles.chevron} />
+          <ChevronDownIcon size={14} color={colors.iconSecondary} strokeWidth={2.2} style={styles.chevron} />
         </Pressable>
       </View>
 

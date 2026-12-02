@@ -220,9 +220,12 @@ export const chatApi = {
               reject(new Error('No media URL returned in upload response'));
               return;
             }
+            const width = Number(data.media_width);
+            const height = Number(data.media_height);
             resolve({
               media_url: mediaUrl,
               media_thumbnail_url: data.media_thumbnail_url || data.mediaThumbnailUrl || undefined,
+              ...(width > 0 && height > 0 ? { media_width: width, media_height: height } : {}),
             });
           } else {
             const errorMsg =

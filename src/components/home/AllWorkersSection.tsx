@@ -33,16 +33,22 @@ export const AllWorkersSection: React.FC<AllWorkersSectionProps> = ({ category }
     return p;
   }, [category]);
 
-  const { workers, total, isLoading, isLoadingMore, hasNextPage, loadMore, isError } =
-    useInfiniteWorkers(workerParams);
+  const {
+    workers: individualWorkers, // the hook already returns de-duplicated individual workers only
+    total,
+    isLoading,
+    isLoadingMore,
+    isLoadMoreError,
+    reachedPageCap,
+    hasNextPage,
+    loadMore,
+    retryLoadMore,
+    isError,
+    refetch,
+  } = useInfiniteWorkers(workerParams);
 
   // Rendered inline inside the home ScrollView ("Show more" instead of a nested list).
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_COUNT);
-
-  const individualWorkers = useMemo(
-    () => (workers || []).filter((w) => w && w.providerType !== 'COMPANY' && !w.isCompany),
-    [workers]
-  );
 
   const handleShowMore = useCallback(() => {
     const nextVisible = visibleCount + PAGE_LIMIT;
@@ -56,8 +62,12 @@ export const AllWorkersSection: React.FC<AllWorkersSectionProps> = ({ category }
     router.push('/(tabs)/explore' as any);
   }, [router]);
 
-  const visibleWorkers: WorkerNearby[] = individualWorkers.slice(0, visibleCount);
-  const hasMoreToShow = visibleCount < individualWorkers.length || (hasNextPage && !isLoadingMore);
+  const visibleWorkers: WorkerNearby[] = useMemo(
+    () => individualWorkers.slice(0, visibleCount),
+    [individualWorkers, visibleCount]
+  );
+  const hasMoreToShow =
+    visibleCount < individualWorkers.length || (!!hasNextPage && !isLoadingMore && !isLoadMoreError);
   // `total` is the backend count; never show fewer than what is already on screen.
   const workerCount = Math.max(total || 0, individualWorkers.length);
 
@@ -88,8 +98,23 @@ export const AllWorkersSection: React.FC<AllWorkersSectionProps> = ({ category }
     );
   }
 
-  // NearbyWorkersList owns the home screen's empty/error state; don't duplicate it.
-  if (isError || individualWorkers.length === 0) {
+  // A failed load must not look like "no workers": keep the section with a retry.
+  if (isError && individualWorkers.length === 0) {
+    return (
+      <View style={styles.section}>
+        {header}
+        <View style={styles.errorRow}>
+          <Text style={styles.errorText}>Couldn't load workers.</Text>
+          <Pressable onPress={() => refetch()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Try loading workers again">
+            <Text style={styles.retryText}>Try again</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  // A genuinely empty result: NearbyWorkersList already shows the home empty state; don't duplicate it.
+  if (individualWorkers.length === 0) {
     return null;
   }
 
@@ -113,18 +138,42 @@ export const AllWorkersSection: React.FC<AllWorkersSectionProps> = ({ category }
         )}
       </View>
 
+      {isLoadMoreError && visibleCount >= individualWorkers.length && (
+        <View style={styles.errorRow}>
+          <Text style={styles.errorText}>Couldn't load more workers.</Text>
+          <Pressable
+            onPress={retryLoadMore}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Try loading more workers again"
+          >
+            <Text style={styles.retryText}>Try again</Text>
+          </Pressable>
+        </View>
+      )}
+
       {hasMoreToShow && !isLoadingMore && (
         <Pressable
           onPress={handleShowMore}
           style={({ pressed }) => [styles.showMore, pressed && styles.showMorePressed]}
           accessibilityRole="button"
+          accessibilityLabel="Show more workers"
         >
           <Text style={styles.showMoreLabel}>Show more workers</Text>
-          <ChevronDownIcon size={16} color={colors.textPrimary} strokeWidth={2.2} />
+          <ChevronDownIcon size={16} color={colors.iconPrimary} strokeWidth={2.2} />
         </Pressable>
       )}
 
-      {!hasMoreToShow && !isLoadingMore && individualWorkers.length > INITIAL_VISIBLE_COUNT && (
+      {!hasMoreToShow && !isLoadingMore && !isLoadMoreError && reachedPageCap && (
+        <Pressable onPress={handleSeeAll} accessibilityRole="link" hitSlop={8}>
+          <Text style={styles.endText}>
+            Showing the top {individualWorkers.length.toLocaleString()} workers. Search to find others.
+          </Text>
+        </Pressable>
+      )}
+
+      {!hasMoreToShow && !isLoadingMore && !isLoadMoreError && !reachedPageCap &&
+        individualWorkers.length > INITIAL_VISIBLE_COUNT && (
         <Text style={styles.endText}>You've seen all workers</Text>
       )}
     </View>
@@ -135,6 +184,23 @@ export const AllWorkersSection: React.FC<AllWorkersSectionProps> = ({ category }
 const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   section: {
     marginBottom: 24,
+  },
+  errorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: layout.screenPaddingH,
+    paddingVertical: 12,
+  },
+  errorText: {
+    fontFamily: typography.fontFamily.jakarta.regular,
+    fontSize: 14,
+    color: colors.textSecondary,
+  },
+  retryText: {
+    fontFamily: typography.fontFamily.jakarta.semiBold,
+    fontSize: 14,
+    color: colors.primaryDark,
   },
   header: {
     flexDirection: 'row',

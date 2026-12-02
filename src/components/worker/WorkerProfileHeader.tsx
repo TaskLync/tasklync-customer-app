@@ -56,7 +56,7 @@ export const WorkerProfileHeader: React.FC<WorkerProfileHeaderProps> = ({
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={20} color={colors.textPrimary} strokeWidth={2.2} />
+          <ArrowLeftIcon size={20} color={colors.iconPrimary} strokeWidth={2.2} />
         </Pressable>
 
         <View style={styles.navRightGroup}>
@@ -67,7 +67,7 @@ export const WorkerProfileHeader: React.FC<WorkerProfileHeaderProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Share profile"
           >
-            <ShareIcon size={18} color={colors.textPrimary} strokeWidth={2.2} />
+            <ShareIcon size={18} color={colors.iconPrimary} strokeWidth={2.2} />
           </Pressable>
           <Pressable
             onPress={onMore}
@@ -76,7 +76,7 @@ export const WorkerProfileHeader: React.FC<WorkerProfileHeaderProps> = ({
             accessibilityRole="button"
             accessibilityLabel="More options"
           >
-            <MoreIcon size={18} color={colors.textPrimary} strokeWidth={2.2} />
+            <MoreIcon size={18} color={colors.iconPrimary} strokeWidth={2.2} />
           </Pressable>
         </View>
       </View>

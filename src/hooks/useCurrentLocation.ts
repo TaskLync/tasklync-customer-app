@@ -42,8 +42,7 @@ export function useCurrentLocation(): UseCurrentLocationReturn {
   }, []);
 
   const permissionStatus = useLocationStore((s) => s.permissionStatus);
-  const setPermissionStatus = useLocationStore((s) => s.setPermissionStatus);
-  const setIsServicesEnabled = useLocationStore((s) => s.setIsServicesEnabled);
+  const applyPermissionState = useLocationStore((s) => s.applyPermissionState);
   const currentLocation = useLocationStore((s) => s.currentLocation);
   const setLiveLocation = useLocationStore((s) => s.setLiveLocation);
 
@@ -51,14 +50,7 @@ export function useCurrentLocation(): UseCurrentLocationReturn {
     try {
       const state = await locationService.checkLocationState();
       if (isMountedRef.current) {
-        setPermissionStatus(
-          state.status === 'granted'
-            ? 'granted'
-            : state.status === 'denied'
-            ? 'denied'
-            : 'undetermined'
-        );
-        setIsServicesEnabled(state.servicesEnabled);
+        applyPermissionState(state);
       }
       return state;
     } catch {
@@ -70,29 +62,22 @@ export function useCurrentLocation(): UseCurrentLocationReturn {
         precision: 'unknown',
       };
     }
-  }, [setIsServicesEnabled, setPermissionStatus]);
+  }, [applyPermissionState]);
 
   const requestPermission = useCallback(async (): Promise<boolean> => {
     try {
       const result = await locationService.requestPermission();
       if (isMountedRef.current) {
-        setPermissionStatus(
-          result.status === 'granted'
-            ? 'granted'
-            : result.status === 'denied'
-            ? 'denied'
-            : 'undetermined'
-        );
-        setIsServicesEnabled(result.servicesEnabled);
+        applyPermissionState(result);
       }
       return result.granted;
     } catch {
-      if (isMountedRef.current) {
-        setPermissionStatus('denied');
-      }
-      return false;
+      // A failed dialog call is not a denial: record what the OS actually holds.
+      const actual = await locationService.checkLocationState();
+      if (isMountedRef.current) applyPermissionState(actual);
+      return actual.granted;
     }
-  }, [setIsServicesEnabled, setPermissionStatus]);
+  }, [applyPermissionState]);
 
   const clearError = useCallback(() => {
     if (isMountedRef.current) {
@@ -115,14 +100,7 @@ export function useCurrentLocation(): UseCurrentLocationReturn {
         // First verify permission
         const state = await locationService.checkLocationState();
         if (isMountedRef.current) {
-          setPermissionStatus(
-            state.status === 'granted'
-              ? 'granted'
-              : state.status === 'denied'
-              ? 'denied'
-              : 'undetermined'
-          );
-          setIsServicesEnabled(state.servicesEnabled);
+          applyPermissionState(state);
         }
 
         if (!state.granted) {
@@ -177,7 +155,7 @@ export function useCurrentLocation(): UseCurrentLocationReturn {
         }
       }
     },
-    [requestPermission, setLiveLocation, setIsServicesEnabled, setPermissionStatus]
+    [requestPermission, setLiveLocation, applyPermissionState]
   );
 
   /**

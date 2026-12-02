@@ -86,7 +86,7 @@ export const SearchHeader: React.FC<SearchHeaderProps> = ({
               accessibilityRole="button"
               accessibilityLabel={activeFilterCount > 0 ? `Filters, ${activeFilterCount} applied` : 'Filters'}
             >
-              <FilterIcon size={SEARCH_BAR.iconSize - 1} strokeWidth={2} color={colors.textPrimary} />
+              <FilterIcon size={SEARCH_BAR.iconSize - 1} strokeWidth={2} color={colors.iconPrimary} />
               {activeFilterCount > 0 && (
                 <View style={styles.badge} pointerEvents="none">
                   <Text style={styles.badgeText} maxFontSizeMultiplier={1.1}>

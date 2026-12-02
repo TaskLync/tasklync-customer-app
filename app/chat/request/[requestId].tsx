@@ -38,6 +38,7 @@ import {
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../../src/theme/useAppTheme';
 import { showAlert } from '../../../src/components/feedback/AppAlert';
 
+import { layout } from '@design/spacing';
 export default function RequestClarificationChatScreen() {
   const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
@@ -335,6 +336,6 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-Bold',
     fontSize: 11,
     color: colors.textGreen,
-    marginRight: 2,
+    marginRight: layout.iconGapCompact,
   },
 });

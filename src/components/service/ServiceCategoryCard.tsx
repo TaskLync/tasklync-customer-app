@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Animated, {
@@ -28,7 +28,10 @@ const LABEL_MAX_FONT_SCALE = 1.3;
 
 interface CategoryStyleConfig {
   bg: string;
-  iconSource: any;
+  /** Bundled artwork for the launch categories. Categories added later from the admin panel use their icon_url. */
+  iconSource?: any;
+  /** Accent for the letter mark shown when a category has no usable icon. */
+  fg?: string;
   /** Single-colour (black) artwork: tinted white in dark mode. Multi-colour icons are never tinted. */
   monochrome?: boolean;
   displayName?: string;
@@ -78,12 +81,33 @@ const createCategoryStyles = ({ colors, palette, isDark }: AppTheme) => ({ map: 
     displayName: 'AC Repair',
   },
 } as Record<string, CategoryStyleConfig>,
-  fallback: {
-    bg: colors.canvasGray,
-    iconSource: require('../../../assets/icons/categories/cleaning.svg'),
-    monochrome: true,
-  } as CategoryStyleConfig,
+  /**
+   * Tile tones for categories created from the admin panel. Same tier as the launch categories (the *100
+   * backgrounds, *700 accents), picked deterministically from the category id, so a new category gets a stable
+   * colour that sits naturally beside the others in both themes.
+   */
+  tones: [
+    { bg: palette.amber100, fg: palette.amber700 },
+    { bg: palette.blue100, fg: palette.blue700 },
+    { bg: palette.orange100, fg: palette.orange700 },
+    { bg: palette.purple100, fg: palette.purple700 },
+    { bg: isDark ? palette.green100 : colors.primaryLight, fg: palette.green700 },
+    { bg: palette.sky100, fg: palette.sky700 },
+  ] as Array<{ bg: string; fg: string }>,
 });
+
+/** Admin ids are slugs ("ac-repair"); the bundled map uses snake_case keys. */
+const normalizeKey = (id: string) => id.trim().toLowerCase().replace(/[\s-]+/g, '_');
+
+/** Small stable string hash (djb2): same category, same tone, on every device and launch. */
+function hashString(value: string): number {
+  let h = 5381;
+  for (let i = 0; i < value.length; i++) h = ((h << 5) + h + value.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+const isRemoteIcon = (url: string | null | undefined): url is string =>
+  typeof url === 'string' && /^https?:\/\//i.test(url.trim());
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -94,7 +118,7 @@ export const ServiceCategoryCard: React.FC<ServiceCategoryCardProps> = ({
   iconSize = 32,
   tileRadius = 20,
 }) => {
-  const { isDark } = useAppTheme();
+  const { isDark, colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const categoryStyles = useThemedStyles(createCategoryStyles);
@@ -116,8 +140,18 @@ export const ServiceCategoryCard: React.FC<ServiceCategoryCardProps> = ({
     transform: [{ scale: scale.value }],
   }));
 
-  const styleConfig = categoryStyles.map[category.id] || categoryStyles.fallback;
+  const known = categoryStyles.map[normalizeKey(category.id)];
+  const tone = categoryStyles.tones[hashString(category.id) % categoryStyles.tones.length]!;
+  const styleConfig: CategoryStyleConfig = known ?? { bg: tone.bg, fg: tone.fg };
   const labelText = styleConfig.displayName || category.name;
+
+  // A new category shows the icon uploaded in the admin panel; if it has none (or it fails to load),
+  // a letter mark in the tile's accent colour keeps the tile complete instead of borrowing another category's art.
+  const remoteIcon = !known && isRemoteIcon(category.iconUrl) ? category.iconUrl.trim() : null;
+  const [remoteFailed, setRemoteFailed] = useState(false);
+  useEffect(() => setRemoteFailed(false), [remoteIcon]);
+  const iconSource = styleConfig.iconSource ?? (remoteIcon && !remoteFailed ? { uri: remoteIcon } : null);
+  const initial = (category.name || labelText || '?').trim().charAt(0).toUpperCase();
 
   return (
     <AnimatedPressable
@@ -135,13 +169,27 @@ export const ServiceCategoryCard: React.FC<ServiceCategoryCardProps> = ({
           { width: tileSize, height: tileSize, borderRadius: tileRadius, backgroundColor: styleConfig.bg },
         ]}
       >
-        <Image
-          source={styleConfig.iconSource}
-          style={{ width: iconSize, height: iconSize }}
-          contentFit="contain"
-          {...(isDark && styleConfig.monochrome ? { tintColor: '#FFFFFF' } : {})}
-          priority="high"
-        />
+        {iconSource ? (
+          <Image
+            source={iconSource}
+            style={{ width: iconSize, height: iconSize }}
+            contentFit="contain"
+            {...(isDark && styleConfig.monochrome ? { tintColor: '#FFFFFF' } : {})}
+            priority="high"
+            cachePolicy="memory-disk"
+            transition={remoteIcon ? 150 : 0}
+            {...(remoteIcon ? { onError: () => setRemoteFailed(true) } : {})}
+          />
+        ) : (
+          <Text
+            style={[styles.initial, { fontSize: Math.round(iconSize * 0.78), lineHeight: Math.round(iconSize), color: styleConfig.fg ?? colors.textPrimary }]}
+            maxFontSizeMultiplier={1}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          >
+            {initial}
+          </Text>
+        )}
       </View>
       <Text
         style={styles.label}
@@ -166,6 +214,11 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   iconContainer: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  initial: {
+    fontFamily: fontFamily.jakarta.bold,
+    textAlign: 'center',
+    includeFontPadding: false,
   },
   label: {
     alignSelf: 'stretch',

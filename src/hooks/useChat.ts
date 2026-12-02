@@ -22,6 +22,18 @@ const sendTransport: SendTransport<SendMessageSocketPayload> = {
   waitForConnection: (ms) => chatSocket.waitForConnection(ms),
 };
 
+/**
+ * Width / height of an uploaded chat image (upload response or message metadata). Travels as message
+ * metadata so every receiver lays the bubble out at the TRUE aspect ratio before the image downloads.
+ */
+function imageSizeMetadata(
+  source: { media_width?: unknown; media_height?: unknown; width?: unknown; height?: unknown } | null | undefined,
+): { width: number; height: number } | undefined {
+  const width = Number(source?.media_width ?? source?.width);
+  const height = Number(source?.media_height ?? source?.height);
+  return width > 0 && height > 0 ? { width, height } : undefined;
+}
+
 export function useChat(bookingId: string) {
   // Synchronous initial hydration from local MMKV cache (0ms instant render).
   // A message still "sending" in the cache was interrupted (app closed / killed mid-send). Nothing is sending it
@@ -30,6 +42,14 @@ export function useChat(bookingId: string) {
     if (!bookingId) return [];
     return getCachedChatMessages(bookingId).map((m) => (m.status === 'sending' ? { ...m, status: 'failed' as const } : m));
   });
+  /** Stores the real size on the optimistic message (own bubble uses the true ratio; retries resend it). */
+  const rememberImageSize = (tempId: string, size: { width: number; height: number }) => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === tempId || m.temp_id === tempId ? { ...m, metadata: { ...(m.metadata ?? {}), ...size } } : m
+      )
+    );
+  };
   const [isLoading, setIsLoading] = useState<boolean>(() => {
     return bookingId ? getCachedChatMessages(bookingId).length === 0 : true;
   });
@@ -639,6 +659,7 @@ export function useChat(bookingId: string) {
       // 2. Background dispatch: upload media if needed, then send with acknowledgement + retry
       (async () => {
         let cdnMediaUrl: string | undefined = undefined;
+        let imageMetadata: { width: number; height: number } | undefined;
         if (type === 'image' && mediaFileUri) {
           try {
             setUploadProgressMap((p) => ({ ...p, [tempId]: 5 }));
@@ -651,6 +672,8 @@ export function useChat(bookingId: string) {
               }
             );
             cdnMediaUrl = uploadRes.media_url;
+            imageMetadata = imageSizeMetadata(uploadRes);
+            if (imageMetadata) rememberImageSize(tempId, imageMetadata);
             setUploadProgressMap((p) => ({ ...p, [tempId]: 100 }));
           } catch {
             clearProgress(tempId);
@@ -665,6 +688,7 @@ export function useChat(bookingId: string) {
           type: type === 'system' ? 'text' : type,
           content: content.trim() || (type === 'image' ? 'Photo' : ''),
           mediaUrl: cdnMediaUrl,
+          metadata: imageMetadata,
           tempId,
         });
       })();
@@ -697,6 +721,7 @@ export function useChat(bookingId: string) {
 
       (async () => {
         let cdnMediaUrl = msg.media_url;
+        let imageMetadata = imageSizeMetadata(msg.metadata as Record<string, unknown> | undefined);
 
         if (msg.type === 'image' && localUri && (!cdnMediaUrl || cdnMediaUrl.startsWith('file://'))) {
           try {
@@ -710,6 +735,8 @@ export function useChat(bookingId: string) {
               }
             );
             cdnMediaUrl = uploadRes.media_url;
+            imageMetadata = imageSizeMetadata(uploadRes) ?? imageMetadata;
+            if (imageMetadata) rememberImageSize(tempId, imageMetadata);
             setUploadProgressMap((p) => ({ ...p, [tempId]: 100 }));
           } catch {
             clearProgress(tempId);
@@ -725,6 +752,7 @@ export function useChat(bookingId: string) {
           type: msg.type === 'system' ? 'text' : msg.type,
           content: msg.content,
           mediaUrl: cdnMediaUrl,
+          metadata: imageMetadata,
           tempId,
         });
       })();

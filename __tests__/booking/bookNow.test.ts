@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
-import { resolveBookNow, toBookableServices, unavailableMessage } from '../../src/utils/bookNow.ts';
+import { resolveBookNow, toBookableServices, unavailableMessage, canBookFutureSlot } from '../../src/utils/bookNow.ts';
 import type { WorkerServiceOffering } from '../../src/types/worker.types.ts';
 
 const A = '11111111-1111-4111-8111-111111111111';
@@ -41,8 +41,15 @@ describe('resolveBookNow', () => {
   test('signed out -> sign in first', () => {
     assert.strictEqual(resolveBookNow({ ...base, isSignedIn: false }).kind, 'SIGN_IN');
   });
+  test('worker on a job now (BUSY) can still be booked for a later slot', () => {
+    assert.strictEqual(resolveBookNow({ ...base, availability: 'BUSY' }).kind, 'ADD');
+    assert.strictEqual(resolveBookNow({ ...base, availability: 'BUSY', cartWorkerId: WORKER, cartItemCount: 1 }).kind, 'CONTINUE');
+    assert.strictEqual(canBookFutureSlot('BUSY'), true);
+    assert.strictEqual(canBookFutureSlot('AVAILABLE'), true);
+  });
   test('unavailable worker -> explained, never a booking', () => {
-    for (const a of ['BUSY', 'OFFLINE', 'PAUSED', 'INACTIVE', 'UNAVAILABLE'] as const) {
+    for (const a of ['OFFLINE', 'PAUSED', 'INACTIVE', 'UNAVAILABLE'] as const) {
+      assert.strictEqual(canBookFutureSlot(a), false, a);
       const d = resolveBookNow({ ...base, availability: a });
       assert.strictEqual(d.kind, 'UNAVAILABLE', a);
       assert.ok(d.kind === 'UNAVAILABLE' && d.message.includes('Ali'), a);
@@ -77,8 +84,8 @@ describe('resolveBookNow', () => {
     assert.strictEqual(resolveBookNow({ ...base, cartWorkerId: WORKER, cartItemCount: 0 }).kind, 'ADD');
   });
   test('unavailable beats everything else (checked before the cart)', () => {
-    assert.strictEqual(resolveBookNow({ ...base, availability: 'BUSY', cartWorkerId: WORKER, cartItemCount: 1 }).kind, 'UNAVAILABLE');
-    assert.ok(unavailableMessage('', 'BUSY').startsWith('This worker'));
+    assert.strictEqual(resolveBookNow({ ...base, availability: 'OFFLINE', cartWorkerId: WORKER, cartItemCount: 1 }).kind, 'UNAVAILABLE');
+    assert.ok(unavailableMessage('', 'OFFLINE').startsWith('This worker'));
   });
 });
 

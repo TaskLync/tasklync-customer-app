@@ -8,7 +8,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import { CalendarDayItem } from '../../../hooks/useCalendarMonth';
 import { CalendarDayCell } from './CalendarDayCell';
-import { palette } from '../../../design';
 
 export interface CalendarGridProps {
   daysArray?: CalendarDayItem[];

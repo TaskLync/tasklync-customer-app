@@ -41,7 +41,7 @@ export default function SupportScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={22} color={colors.textPrimary} strokeWidth={2} />
+          <ArrowLeftIcon size={22} color={colors.iconPrimary} strokeWidth={2} />
         </Pressable>
         <Text style={styles.headerTitle} maxFontSizeMultiplier={1.3} accessibilityRole="header">
           Help & Support

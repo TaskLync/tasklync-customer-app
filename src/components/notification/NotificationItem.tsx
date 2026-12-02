@@ -22,7 +22,8 @@ export const NOTIFICATION_ROW = {
  * Notification row (list layout, no card):
  *   [icon]  Title ............................ 2h
  *           Description (up to 3 lines)
- * Unread = small green dot at the left edge + semibold title. Read rows keep full contrast, only lighter weight.
+ * Unread = semibold title (no indicator dot). Read rows keep full contrast, only lighter weight.
+ * Read state still drives the Unread filter, counts and the accessibility label.
  */
 export const NotificationItem: React.FC<NotificationItemProps> = React.memo(function NotificationItem({ item, onPress }) {
   const styles = useThemedStyles(createStyles);
@@ -38,8 +39,6 @@ export const NotificationItem: React.FC<NotificationItemProps> = React.memo(func
       accessibilityRole="button"
       accessibilityLabel={`${isUnread ? 'Unread. ' : ''}${item.title}. ${item.body}. ${time}`}
     >
-      {isUnread ? <View style={styles.unreadDot} /> : null}
-
       <NotificationIcon category={item.category} templateKey={item.template_key} size={18} containerSize={NOTIFICATION_ROW.icon} />
 
       <View style={styles.content}>
@@ -77,15 +76,6 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   },
   rowPressed: {
     backgroundColor: colors.bgHover,
-  },
-  unreadDot: {
-    position: 'absolute',
-    left: 7,
-    top: 30,
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: colors.primaryDark,
   },
   content: {
     flex: 1,

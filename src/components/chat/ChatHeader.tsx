@@ -60,7 +60,7 @@ export const ChatHeader = React.memo(function ChatHeader({
           accessibilityLabel="Go back"
           accessibilityRole="button"
         >
-          <ChevronLeftIcon size={26} color={colors.textPrimary} strokeWidth={2} />
+          <ChevronLeftIcon size={26} color={colors.iconPrimary} strokeWidth={2} />
         </Pressable>
 
         <View style={styles.profileSection}>
@@ -106,7 +106,7 @@ export const ChatHeader = React.memo(function ChatHeader({
             accessibilityLabel="Call worker"
             accessibilityRole="button"
           >
-            <PhoneIcon size={19} color={colors.primaryDark} />
+            <PhoneIcon size={19} color={colors.iconPrimary} />
           </Pressable>
         ) : null}
       </View>

@@ -1,4 +1,5 @@
-import { Platform, Linking } from 'react-native';
+import { Platform } from 'react-native';
+import { openAppSettings } from '../../utils/openAppSettings';
 import * as Location from 'expo-location';
 import Constants from 'expo-constants';
 import {
@@ -50,6 +51,8 @@ export interface GetPositionOptions {
 // a request with different requirements (threshold, dialog policy) is not silently given another's.
 const activeFreshPositionPromises = new Map<string, Promise<FreshLocationResult>>();
 let activeLegacyPositionPromise: Promise<Coordinates | null> | null = null;
+// Concurrent permission reads (several hooks mounting / foregrounding at once) share one OS call.
+let activeStateCheck: Promise<LocationPermissionState> | null = null;
 
 const DEFAULT_TARGET_ACCURACY_METERS = LOCATION_THRESHOLDS.pin.targetAccuracyM; // 20 m
 const DEFAULT_MAX_ACCEPTABLE_ACCURACY_METERS = LOCATION_THRESHOLDS.pin.maxAccuracyM; // 35 m
@@ -74,7 +77,16 @@ export const locationService = {
   /**
    * Check both device hardware location services and app foreground permission status.
    */
-  async checkLocationState(): Promise<LocationPermissionState> {
+  checkLocationState(): Promise<LocationPermissionState> {
+    // Referenced explicitly (not `this`): hooks hand this method out unbound.
+    if (activeStateCheck) return activeStateCheck;
+    activeStateCheck = locationService.readLocationState().finally(() => {
+      activeStateCheck = null;
+    });
+    return activeStateCheck;
+  },
+
+  async readLocationState(): Promise<LocationPermissionState> {
     try {
       const [servicesEnabled, permission] = await Promise.all([
         Location.hasServicesEnabledAsync().catch(() => false),
@@ -123,25 +135,31 @@ export const locationService = {
         precision: classifyPermissionPrecision(permission),
       };
     } catch {
-      return {
-        status: Location.PermissionStatus.DENIED,
-        granted: false,
-        canAskAgain: false,
-        servicesEnabled: false,
-        precision: 'unknown',
-      };
+      // A failed dialog call is not a denial: report what the OS actually holds.
+      return locationService.readLocationState();
     }
+  },
+
+  /**
+   * Device GPS is off. On Android shows the system "turn on location" dialog and resolves true if
+   * the user enabled it. Elsewhere (iOS / web) there is no in-app dialog: resolves false so the
+   * caller can open Settings instead.
+   */
+  async promptEnableServices(): Promise<boolean> {
+    if (Platform.OS !== 'android') return false;
+    try {
+      await Location.enableNetworkProviderAsync();
+    } catch {
+      // user dismissed the dialog
+    }
+    return Location.hasServicesEnabledAsync().catch(() => false);
   },
 
   /**
    * Cross-platform settings redirection when permissions are permanently denied.
    */
   openSettings(): void {
-    if (Platform.OS === 'ios') {
-      Linking.openURL('app-settings:').catch(() => {});
-    } else {
-      Linking.openSettings().catch(() => {});
-    }
+    openAppSettings("Allow location for this site in your browser's site settings, then try again.");
   },
 
   /**

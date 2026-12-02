@@ -14,6 +14,7 @@ import { useCartTotals } from '../../hooks/useCartTotals';
 import { typography } from '../../design/typography';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
+import { layout } from '@design/spacing';
 interface FloatingCartBarProps {
   bottomOffset?: number;
 }
@@ -148,7 +149,7 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   countPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: layout.iconGapCompact,
     backgroundColor: 'rgba(255, 255, 255, 0.2)',
     paddingHorizontal: 10,
     paddingVertical: 5,

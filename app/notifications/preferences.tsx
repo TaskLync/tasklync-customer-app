@@ -131,7 +131,7 @@ export default function NotificationPreferencesScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={22} color={colors.textPrimary} />
+          <ArrowLeftIcon size={22} color={colors.iconPrimary} />
         </Pressable>
 
         <Text style={styles.headerTitle}>Notification Settings</Text>

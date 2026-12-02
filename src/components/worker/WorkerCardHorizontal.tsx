@@ -23,6 +23,7 @@ import { useFavoritesStore } from '../../store/favorites.store';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 import { BookNowButton } from '../ui/Button/BookNowButton';
 
+import { layout } from '@design/spacing';
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const BLURHASH = 'L5H2EC=PM+yV0g-mq.wG9c010J}I';
@@ -137,7 +138,7 @@ export const WorkerCardHorizontal = memo<WorkerCardHorizontalProps>(({
             <Animated.View style={heartAnimatedStyle}>
               <HeartIcon
                 size={20}
-                color={isFav ? '#EF4444' : colors.textMuted}
+                color={isFav ? '#EF4444' : colors.iconSecondary}
                 fill={isFav ? '#EF4444' : 'transparent'}
                 strokeWidth={1.8}
               />
@@ -168,7 +169,7 @@ export const WorkerCardHorizontal = memo<WorkerCardHorizontalProps>(({
             {distance ? (
               <>
                 <Text style={styles.separatorDot}>•</Text>
-                <LocationIcon size={12} color={colors.textMuted} style={styles.mapPinIcon} />
+                <LocationIcon size={12} color={colors.iconSecondary} style={styles.mapPinIcon} />
                 <Text style={styles.distanceText} numberOfLines={1}>
                   {distance}
                 </Text>
@@ -293,7 +294,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     marginTop: 6,
   },
   starIcon: {
-    marginRight: 3,
+    marginRight: layout.iconGapMicro,
   },
   ratingText: {
     fontFamily: 'Inter-SemiBold',
@@ -312,7 +313,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontSize: 11,
   },
   mapPinIcon: {
-    marginRight: 3,
+    marginRight: layout.iconGapMicro,
   },
   distanceText: {
     fontFamily: 'Inter-Medium',

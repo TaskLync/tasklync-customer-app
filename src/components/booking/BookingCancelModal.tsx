@@ -14,7 +14,7 @@ import { BookingDetails } from '../../types/booking.types';
 import { useCancelBooking } from '../../hooks/useCancelBooking';
 import { RefundPolicyNotice } from './RefundPolicyNotice';
 import { cancelDiscountNotice, getBookingSavings } from '../../utils/offers';
-import { fontFamily, fontSize, radius, spacing } from '../../design';
+import { fontFamily, fontSize, radius, spacing, layout } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 export interface BookingCancelModalProps {
@@ -122,7 +122,7 @@ export const BookingCancelModal: React.FC<BookingCancelModalProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Close"
           >
-            <CloseIcon size={18} color={colors.textSecondary} />
+            <CloseIcon size={18} color={colors.iconSecondary} />
           </Pressable>
         </View>
 
@@ -379,7 +379,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     borderRadius: radius.sm,
     padding: spacing.xs + 2,
     marginBottom: spacing.sm,
-    gap: spacing.xs,
+    gap: layout.iconGapCompact,
   },
   errorText: {
     fontFamily: fontFamily.jakarta.medium,

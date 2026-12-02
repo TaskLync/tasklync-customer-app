@@ -21,6 +21,7 @@ import { formatRemainingTime } from '../../utils/verificationState.util';
 import { useBookingVerificationOtp } from '../../hooks/useBookingVerification';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
+import { layout } from '@design/spacing';
 interface BookingVerificationCardProps {
   bookingId: string;
   isEligible: boolean;
@@ -104,7 +105,7 @@ export const BookingVerificationCard: React.FC<BookingVerificationCardProps> = (
                 <ActivityIndicator size="small" color={colors.textSecondary} />
               ) : (
                 <>
-                  <RefreshIcon size={13} color={colors.textPrimary} />
+                  <RefreshIcon size={13} color={colors.iconPrimary} />
                   <Text style={styles.ghostBtnText}>Retry</Text>
                 </>
               )}
@@ -164,29 +165,13 @@ export const BookingVerificationCard: React.FC<BookingVerificationCardProps> = (
       {Boolean(otp) && !isExpired && (
         <View style={styles.metaRow}>
           <View style={styles.timerRow}>
-            <ClockIcon size={13} color={colors.textMuted} />
+            <ClockIcon size={13} color={colors.iconSecondary} />
             <Text style={styles.timerText}>
               Valid for {formatRemainingTime(remainingSeconds)}
             </Text>
           </View>
 
           <View style={styles.metaActions}>
-            <Pressable
-              style={({ pressed }) => [styles.ghostBtn, pressed && styles.ghostBtnPressed]}
-              onPress={refreshOtp}
-              disabled={isRefetching}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              accessibilityRole="button"
-              accessibilityLabel="Generate a new verification code"
-            >
-              {isRefetching ? (
-                <ActivityIndicator size="small" color={colors.textSecondary} />
-              ) : (
-                <RefreshIcon size={14} color={colors.textSecondary} />
-              )}
-              <Text style={styles.ghostBtnMutedText}>New code</Text>
-            </Pressable>
-
             <Pressable
               style={({ pressed }) => [
                 styles.copyBtn,
@@ -205,7 +190,7 @@ export const BookingVerificationCard: React.FC<BookingVerificationCardProps> = (
                 </>
               ) : (
                 <>
-                  <CopyIcon size={14} color={colors.textPrimary} />
+                  <CopyIcon size={14} color={colors.iconPrimary} />
                   <Text style={styles.copyText}>Copy code</Text>
                 </>
               )}
@@ -222,7 +207,7 @@ export const BookingVerificationCard: React.FC<BookingVerificationCardProps> = (
         accessibilityLabel="Show QR code for your worker to scan"
       >
         <View style={styles.qrIconWrap}>
-          <QrCodeIcon size={18} color={colors.textPrimary} strokeWidth={1.9} />
+          <QrCodeIcon size={18} color={colors.iconPrimary} strokeWidth={1.9} />
         </View>
         <View style={styles.qrTextCol}>
           <Text style={styles.qrTitle}>Contactless check-in</Text>
@@ -232,7 +217,7 @@ export const BookingVerificationCard: React.FC<BookingVerificationCardProps> = (
         </View>
         <View style={styles.qrCta}>
           <Text style={styles.qrCtaText}>Show QR</Text>
-          <ChevronRightIcon size={14} color={colors.textSecondary} />
+          <ChevronRightIcon size={14} color={colors.iconSecondary} />
         </View>
       </Pressable>
     </View>
@@ -476,7 +461,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   qrCta: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: layout.iconGapCompact,
     paddingLeft: 10,
     paddingRight: 6,
     height: 32,

@@ -83,7 +83,7 @@ export const WorkerCompactHeader: React.FC<WorkerCompactHeaderProps> = ({
           style={styles.backButton}
           hitSlop={12}
         >
-          <ChevronLeftIcon size={24} color={colors.textPrimary} />
+          <ChevronLeftIcon size={24} color={colors.iconPrimary} />
         </Pressable>
 
         {/* Center: Profile Mini Info */}

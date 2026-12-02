@@ -26,7 +26,7 @@ import {
   WarningIcon,
 } from '../../../src/components/ui/Icon/icons';
 
-import { typography } from '../../../src/design';
+import { typography, layout } from '../../../src/design';
 import { WorkerAvatar } from '../../../src/components/worker/WorkerAvatar';
 import { WorkerProfileLink } from '../../../src/components/worker/WorkerProfileLink';
 import { useCustomRequestDetail } from '../../../src/hooks/custom-requests/useCustomRequestDetail';
@@ -185,7 +185,7 @@ export default function CustomRequestDetailScreen() {
       {/* Top Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
-          <ArrowLeftIcon size={22} color={palette.gray900} />
+          <ArrowLeftIcon size={22} color={colors.iconPrimary} />
         </TouchableOpacity>
         <View style={styles.headerInfo}>
           <Text style={styles.headerTitle}>Custom Request</Text>
@@ -336,7 +336,7 @@ export default function CustomRequestDetailScreen() {
 
         {request.status === CustomRequestStatus.CANCELLED && (
           <View style={[styles.banner, styles.bannerGray]}>
-            <CloseCircleIcon size={18} color={colors.textSecondary} />
+            <CloseCircleIcon size={18} color={colors.iconSecondary} />
             <View style={{ marginLeft: 8, flex: 1 }}>
               <Text style={[styles.bannerText, styles.bannerTextGray]}>Request Cancelled</Text>
               {request.cancellation_reason ? (
@@ -391,7 +391,7 @@ export default function CustomRequestDetailScreen() {
                 <ActivityIndicator size="small" color={palette.green600} />
               ) : (
                 <>
-                  <ChatIcon size={16} color={palette.green600} />
+                  <ChatIcon size={16} color={colors.iconPrimary} />
                   <Text style={styles.workerActionBtnText}>Message</Text>
                 </>
               )}
@@ -448,7 +448,7 @@ export default function CustomRequestDetailScreen() {
           <Text style={styles.cardHeaderTitle}>Service Location</Text>
           <View style={styles.addressRow}>
             <View style={styles.addressIconWrap}>
-              <LocationIcon size={20} color={palette.green600} />
+              <LocationIcon size={20} color={colors.iconPrimary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.addressText}>{request.address_text}</Text>
@@ -463,13 +463,13 @@ export default function CustomRequestDetailScreen() {
             <View style={styles.scheduleRow}>
               {request.preferred_date && (
                 <View style={styles.schedulePill}>
-                  <CalendarIcon size={14} color={palette.gray600} />
+                  <CalendarIcon size={14} color={colors.iconPrimary} />
                   <Text style={styles.schedulePillText}>{request.preferred_date}</Text>
                 </View>
               )}
               {request.preferred_time_slot && (
                 <View style={styles.schedulePill}>
-                  <ClockIcon size={14} color={palette.gray600} />
+                  <ClockIcon size={14} color={colors.iconPrimary} />
                   <Text style={styles.schedulePillText}>{request.preferred_time_slot}</Text>
                 </View>
               )}
@@ -766,7 +766,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-Bold',
     fontSize: 12,
     color: colors.textGreen,
-    marginRight: 2,
+    marginRight: layout.iconGapCompact,
   },
   declineReasonText: {
     fontFamily: 'PlusJakartaSans-Regular',
@@ -834,7 +834,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 10,
     color: colors.textGreen,
-    marginLeft: 2,
+    marginLeft: layout.iconGapMicro,
   },
   workerCategoryText: {
     fontFamily: 'PlusJakartaSans-Regular',

@@ -31,7 +31,7 @@ export const CheckoutOffersNotice: React.FC<CheckoutOffersNoticeProps> = ({ offe
 
   return (
     <View style={styles.row} accessible accessibilityLabel={text}>
-      <InfoIcon size={14} color={colors.textMuted} style={styles.icon} />
+      <InfoIcon size={14} color={colors.iconSecondary} style={styles.icon} />
       <Text style={styles.text}>{text}</Text>
     </View>
   );

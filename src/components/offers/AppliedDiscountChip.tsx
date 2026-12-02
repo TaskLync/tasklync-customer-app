@@ -1,21 +1,26 @@
 import React from 'react';
 import { View, Text, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { CheckIcon, CloseIcon } from '../ui/Icon/icons';
+import { CheckIcon } from '../ui/Icon/icons';
 import { fontFamily } from '../../design';
 import { formatRs, formatValidUntil } from '../../utils/offers';
 import type { AppliedPromo } from '../../types/offers.types';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
+import { PROMO_FIELD_MIN_HEIGHT, PROMO_FIELD_RADIUS, PROMO_ICON_SLOT } from './promoField.tokens';
 
 interface AppliedDiscountChipProps {
   applied: AppliedPromo;
   /** Name for worker-funded offers: "Offer from {worker}". */
   workerName?: string | undefined;
   onRemove: () => void;
+  /** True while a request is in flight: Remove waits so the price never flips mid-request. */
   disabled?: boolean;
 }
 
-/** The code or offer currently applied to the checkout: what it is, what it saves, until when, and a way to remove it. */
+/**
+ * The applied code, in the promo field's own footprint: what it is, what it saves (server figure), and Remove.
+ * Same height, radius and icon slot as the empty field, so applying or removing never shifts the layout.
+ */
 export const AppliedDiscountChip: React.FC<AppliedDiscountChipProps> = ({
   applied,
   workerName,
@@ -29,72 +34,76 @@ export const AppliedDiscountChip: React.FC<AppliedDiscountChipProps> = ({
       ? workerName
         ? `Offer from ${workerName}`
         : 'Worker offer'
-      : 'Promo code';
-  const heading = applied.displayCode || applied.title;
-  const subtitle = applied.title && applied.title !== heading ? applied.title : null;
+      : applied.title || 'Promo code';
+  const code = applied.displayCode || applied.title;
   const until = formatValidUntil(applied.endsAt);
   const saving = applied.pricing.discount_amount;
+  const meta = [source, until].filter(Boolean).join(' · ');
 
   return (
     <Animated.View
       entering={FadeIn.duration(200)}
       exiting={FadeOut.duration(120)}
-      style={styles.card}
+      style={styles.row}
       accessible
-      accessibilityLabel={`${source} ${heading} applied. You save ${formatRs(saving)}.`}
+      accessibilityLabel={`Promo code ${code} applied. You save ${formatRs(saving)}. ${meta}`}
     >
       <View style={styles.check}>
-        <CheckIcon size={14} color={colors.pureWhite} strokeWidth={3} />
+        <CheckIcon size={16} color={colors.textOnGreen} strokeWidth={3} />
       </View>
 
       <View style={styles.body}>
-        <Text style={styles.source}>{source}</Text>
-        <Text style={styles.code} numberOfLines={1}>
-          {heading}
-        </Text>
-        {subtitle ? (
-          <Text style={styles.sub} numberOfLines={1}>
-            {subtitle}
+        <View style={styles.titleRow}>
+          <Text style={styles.code} numberOfLines={1}>
+            {code}
+          </Text>
+          <Text style={styles.saving} numberOfLines={1}>
+            · You save {formatRs(saving)}
+          </Text>
+        </View>
+        {meta ? (
+          <Text style={styles.meta} numberOfLines={1}>
+            {meta}
           </Text>
         ) : null}
-        <Text style={styles.saving}>You save {formatRs(saving)}</Text>
-        {until ? <Text style={styles.sub}>{until}</Text> : null}
       </View>
 
       <Pressable
         onPress={onRemove}
         disabled={disabled}
-        hitSlop={10}
+        hitSlop={6}
         style={({ pressed }) => [styles.remove, pressed && styles.removePressed]}
         accessibilityRole="button"
-        accessibilityLabel="Remove promo code"
+        accessibilityState={{ disabled, busy: disabled }}
+        accessibilityLabel={`Remove promo code ${code}`}
       >
         {disabled ? (
           <ActivityIndicator size="small" color={colors.textMuted} />
         ) : (
-          <CloseIcon size={16} color={colors.textSecondary} strokeWidth={2.4} />
+          <Text style={styles.removeText}>Remove</Text>
         )}
       </Pressable>
     </Animated.View>
   );
 };
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
-  card: {
+const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
+  row: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    padding: 14,
-    borderRadius: 14,
-    backgroundColor: colors.primaryTint,
+    alignItems: 'center',
+    minHeight: PROMO_FIELD_MIN_HEIGHT,
+    paddingLeft: 10,
+    paddingRight: 6,
+    paddingVertical: 8,
+    borderRadius: PROMO_FIELD_RADIUS,
     borderWidth: 1,
     borderColor: colors.primaryBorderSubtle,
+    backgroundColor: colors.primaryTint,
   },
   check: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    marginTop: 1,
+    width: PROMO_ICON_SLOT,
+    height: PROMO_ICON_SLOT,
+    borderRadius: 10,
     backgroundColor: colors.buttonPrimary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -102,43 +111,47 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   body: {
     flex: 1,
     minWidth: 0,
+    marginLeft: 12,
   },
-  source: {
-    fontFamily: fontFamily.jakarta.medium,
-    fontSize: 11.5,
-    color: palette.green700,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
   },
   code: {
+    flexShrink: 1,
     fontFamily: fontFamily.inter.bold,
-    fontSize: 16,
-    letterSpacing: 0.4,
+    fontSize: 15,
+    letterSpacing: 1,
     color: colors.textPrimary,
-    marginTop: 1,
   },
-  sub: {
+  saving: {
+    flexShrink: 0,
+    fontFamily: fontFamily.jakarta.semiBold,
+    fontSize: 13,
+    color: colors.textGreen,
+  },
+  meta: {
+    marginTop: 2,
     fontFamily: fontFamily.jakarta.regular,
     fontSize: 12.5,
     lineHeight: 17,
     color: colors.textSecondary,
-    marginTop: 1,
-  },
-  saving: {
-    fontFamily: fontFamily.jakarta.bold,
-    fontSize: 14,
-    color: palette.green700,
-    marginTop: 6,
   },
   remove: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    minWidth: 72,
+    height: 44,
+    paddingHorizontal: 12,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.white,
   },
   removePressed: {
     backgroundColor: colors.bgHover,
+  },
+  removeText: {
+    fontFamily: fontFamily.jakarta.semiBold,
+    fontSize: 14,
+    color: colors.textSecondary,
   },
 });

@@ -22,7 +22,7 @@ import { AddressCardSkeleton } from '../../src/components/address/AddressCardSke
 import { SkeletonGroup } from '../../src/components/ui/Skeleton';
 import { AddressEmptyState } from '../../src/components/address/AddressEmptyState';
 import { Address } from '../../src/types/address.types';
-import { fontFamily, fontSize, radius, shadows } from '../../src/design';
+import { fontFamily, fontSize, radius, shadows, layout } from '../../src/design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme/useAppTheme';
 import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
 import { showAlert } from '../../src/components/feedback/AppAlert';
@@ -143,7 +143,7 @@ export default function SavedAddressesScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <ArrowLeftIcon size={22} color={colors.textPrimary} strokeWidth={2.4} />
+            <ArrowLeftIcon size={22} color={colors.iconPrimary} strokeWidth={2.4} />
           </Pressable>
 
           <Text
@@ -221,7 +221,7 @@ export default function SavedAddressesScreen() {
             accessibilityRole="button"
             accessibilityLabel="Add New Address"
           >
-            <PlusIcon size={20} color={colors.primaryDark} strokeWidth={2.4} />
+            <PlusIcon size={20} color={colors.iconPrimary} strokeWidth={2.4} />
             <Text style={styles.addButtonText} maxFontSizeMultiplier={1.3}>
               Add New Address
             </Text>
@@ -244,7 +244,7 @@ export default function SavedAddressesScreen() {
                 onPress={() => setActionSheetAddress(null)}
                 style={styles.actionSheetClose}
               >
-                <CloseIcon size={20} color={palette.gray500} />
+                <CloseIcon size={20} color={colors.iconSecondary} />
               </Pressable>
             </View>
 
@@ -255,7 +255,7 @@ export default function SavedAddressesScreen() {
                 style={styles.actionSheetRow}
                 accessibilityRole="button"
               >
-                <CheckCircleIcon size={20} color={colors.primaryDark} strokeWidth={2.2} />
+                <CheckCircleIcon size={20} color={colors.iconPrimary} strokeWidth={2.2} />
                 <Text style={styles.actionSheetRowText} maxFontSizeMultiplier={1.3}>
                   Set as Default Address
                 </Text>
@@ -268,7 +268,7 @@ export default function SavedAddressesScreen() {
               style={styles.actionSheetRow}
               accessibilityRole="button"
             >
-              <EditIcon size={20} color={palette.info} strokeWidth={2.2} />
+              <EditIcon size={20} color={colors.iconPrimary} strokeWidth={2.2} />
               <Text style={styles.actionSheetRowText} maxFontSizeMultiplier={1.3}>
                 Edit Address Details
               </Text>
@@ -369,7 +369,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   retryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: layout.iconGapCompact,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: radius.pill,

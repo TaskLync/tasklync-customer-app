@@ -105,7 +105,7 @@ export const CompanyRow: React.FC = () => {
           <View style={styles.emptyContainer}>
             <View style={styles.emptyCard}>
               <View style={styles.emptyIconWrapper}>
-                <BuildingIcon size={20} color={colors.textGreen} strokeWidth={1.8} />
+                <BuildingIcon size={20} color={colors.iconSecondary} strokeWidth={1.8} />
               </View>
               <View style={styles.emptyTextWrapper}>
                 <Text style={styles.emptyTitle}>
@@ -208,7 +208,7 @@ const createStyles = ({ colors, companyTokens }: AppTheme) => StyleSheet.create(
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: colors.primarySubtle,
+    backgroundColor: colors.iconSurface,
     alignItems: 'center',
     justifyContent: 'center',
   },

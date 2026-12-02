@@ -37,6 +37,13 @@ export const layout = {
   secondaryButtonH: 44,
   compactButtonH: 36,
 
+  // Icon ↔ label spacing (use as `gap` on the row that holds both).
+  // Hugeicons glyphs carry ~1–2px of built-in padding at small sizes, so the visible gap is slightly larger.
+  iconGapMicro: 4, // non-interactive micro meta: ★ rating, verified pill, distance (icons ≤ 13px)
+  iconGapCompact: 6, // tappable links, chips, small pills/badges, inline errors, 36px buttons
+  iconGap: 8, // standard 44–48px buttons, list rows, banners
+  iconGapLarge: 10, // 52px primary CTAs
+
   // Input field
   inputH: 52,
   inputPaddingH: 16,

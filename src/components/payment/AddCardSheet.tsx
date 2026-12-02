@@ -10,7 +10,7 @@ import { CheckIcon, CloseIcon, CreditCardIcon, SmartphoneIcon } from '../ui/Icon
 import { BottomSheet, BottomSheetScrollView } from '../layout/BottomSheet';
 import { AddPaymentMethodType, AddWalletDTO, AddCardDTO } from '../../types/payment.types';
 import { SecurePaymentNotice } from './SecurePaymentNotice';
-import { fontFamily, fontSize, radius, spacing, shadows } from '../../design';
+import { fontFamily, fontSize, radius, spacing, shadows, layout } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 export interface AddCardSheetProps {
@@ -151,7 +151,7 @@ export const AddCardSheet: React.FC<AddCardSheetProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Close sheet"
           >
-            <CloseIcon size={20} color={colors.textSecondary} />
+            <CloseIcon size={20} color={colors.iconSecondary} />
           </TouchableOpacity>
         </View>
 
@@ -181,7 +181,7 @@ export const AddCardSheet: React.FC<AddCardSheetProps> = ({
               >
                 <SmartphoneIcon
                   size={15}
-                  color={selectedType === 'jazzcash' ? colors.primaryDark : colors.textMuted}
+                  color={selectedType === 'jazzcash' ? colors.iconActive : colors.iconSecondary}
                 />
                 <Text
                   style={[
@@ -205,7 +205,7 @@ export const AddCardSheet: React.FC<AddCardSheetProps> = ({
               >
                 <SmartphoneIcon
                   size={15}
-                  color={selectedType === 'easypaisa' ? colors.primaryDark : colors.textMuted}
+                  color={selectedType === 'easypaisa' ? colors.iconActive : colors.iconSecondary}
                 />
                 <Text
                   style={[
@@ -229,7 +229,7 @@ export const AddCardSheet: React.FC<AddCardSheetProps> = ({
               >
                 <CreditCardIcon
                   size={15}
-                  color={selectedType === 'card' ? colors.primaryDark : colors.textMuted}
+                  color={selectedType === 'card' ? colors.iconActive : colors.iconSecondary}
                 />
                 <Text
                   style={[
@@ -424,7 +424,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     justifyContent: 'center',
     height: 36,
     borderRadius: radius.pill,
-    gap: 4,
+    gap: layout.iconGapCompact,
   },
   typeTabActive: {
     backgroundColor: colors.bgCard,

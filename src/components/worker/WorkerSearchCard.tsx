@@ -19,6 +19,7 @@ import { useWorkerCoordsVersion } from '../../hooks/useWorkerCoordsVersion';
 import { resolveWorkerDistance } from '../../utils/locationUtils';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
+import { layout } from '@design/spacing';
 interface WorkerSearchCardProps {
   worker: WorkerNearby;
 }
@@ -308,7 +309,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   responseRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: layout.iconGapMicro,
   },
   responseText: {
     fontFamily: typography.fontFamily.inter.medium,

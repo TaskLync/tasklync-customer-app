@@ -44,7 +44,7 @@ function isAbortError(error: any): boolean {
 /**
  * Sanitizes search parameters before sending to `GET /api/v1/search/workers`:
  * 1. Strips undefined, null, or empty strings.
- * 2. Geo Trio Rule: Ensures `lat`, `lng`, and `radius` are all present together (or all omitted).
+ * 2. Geo: `lat`+`lng`+`radius` together (filter), or with geoMode 'rank' `lat`+`lng` only (rank, no filter).
  * 3. Distance Sort Rule: Falls back `sort` from `'distance'` to `'relevance'` if geo coordinates are incomplete.
  * 4. Price Range Rule: Clamps prices to 0..10,000,000 and ensures `min_price <= max_price`.
  * 5. Category Rule: Validates `category_id` against `^[A-Za-z0-9_-]{1,50}$`; folds free-text category names into `q`.
@@ -73,6 +73,10 @@ export function sanitizeSearchParams(
     params.radius > 0;
 
   const hasCompleteGeo = hasValidLat && hasValidLng && hasValidRadius;
+  // Rank mode: lat+lng without radius (search-service v1.3+) ranks by proximity and returns
+  // distance_meters but never drops a worker for being far away or having no location.
+  const rankGeo = params.geoMode === 'rank' && hasValidLat && hasValidLng;
+  const hasPosition = hasCompleteGeo || rankGeo;
 
   const requestedSort = params.sort ?? params.sortBy;
   const normalizedSort: SearchSortOption | undefined =
@@ -81,7 +85,7 @@ export function sanitizeSearchParams(
       : undefined;
 
   const effectiveSort: SearchSortOption | undefined =
-    normalizedSort === 'distance' && !hasCompleteGeo ? 'relevance' : normalizedSort;
+    normalizedSort === 'distance' && !hasPosition ? 'relevance' : normalizedSort;
 
   const clean: Record<string, string | number> = {};
 
@@ -156,10 +160,18 @@ export function sanitizeSearchParams(
     clean.provider_type = params.provider_type;
   }
 
-  if (hasCompleteGeo) {
+  if (rankGeo) {
+    clean.lat = params.lat!;
+    clean.lng = params.lng!;
+  } else if (hasCompleteGeo) {
     clean.lat = params.lat!;
     clean.lng = params.lng!;
     clean.radius = Math.max(1, Math.min(Math.round(params.radius!), MAX_RADIUS_METERS));
+  }
+
+  // A cursor must be sent with exactly the filters of the page that produced it; page is ignored.
+  if (typeof params.cursor === 'string' && /^[A-Za-z0-9_-]{1,2048}$/.test(params.cursor)) {
+    clean.cursor = params.cursor;
   }
 
   const rawPage =
@@ -220,6 +232,9 @@ export const searchApi = {
         total_pages: extractedMeta.totalPages,
         has_next: extractedMeta.hasMore,
       };
+      const rawNextCursor = (response.data as any)?.meta?.next_cursor;
+      const nextCursor = typeof rawNextCursor === 'string' && rawNextCursor ? rawNextCursor : null;
+      meta.next_cursor = nextCursor;
 
       return {
         workers: transformedWorkers,
@@ -229,6 +244,7 @@ export const searchApi = {
         limit: meta.limit,
         totalPages: meta.total_pages,
         hasMore: meta.has_next,
+        nextCursor,
         meta,
       };
     } catch (error) {

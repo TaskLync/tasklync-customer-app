@@ -52,9 +52,9 @@ export const buildCompanyTokens = (palette: Palette, mode: ThemeMode) => ({
   },
 
   dimensions: {
-    // Circular logo dimensions for single horizontal row
+    // Home "Service Companies" row: rounded-square logo tiles (app-icon proportion, ~25% of the size)
     homeLogoSize: 64,
-    homeLogoRadius: 32,
+    homeLogoRadius: 16,
     homeItemWidth: 78,
 
     // Detail header logo dimensions

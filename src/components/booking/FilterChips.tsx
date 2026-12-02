@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { typography } from '../../design/typography';
 import { radius } from '../../design/radius';
 import { useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
@@ -16,9 +16,9 @@ interface FilterChipsProps<T extends string> {
 }
 
 /**
- * Quiet single-select chips. Inactive: soft grey fill. Active: white surface, charcoal text and a
- * small green dot (restrained accent, never a bright green pill). Pressed: a neutral fill, no
- * opacity fade, so nothing ever flashes white.
+ * Quiet single-select chips. Inactive: soft grey fill. Active: raised surface, hairline border and
+ * semibold charcoal text (no indicator dot). Pressed: a neutral fill, no opacity fade, so nothing
+ * ever flashes white.
  */
 export function FilterChips<T extends string>({ options, value, onChange }: FilterChipsProps<T>) {
   const styles = useThemedStyles(createStyles);
@@ -46,7 +46,6 @@ export function FilterChips<T extends string>({ options, value, onChange }: Filt
             accessibilityState={{ selected }}
             accessibilityLabel={typeof o.count === 'number' ? `${o.label}, ${o.count}` : o.label}
           >
-            {selected && <View style={styles.dot} />}
             <Text style={[styles.label, selected && styles.labelSelected]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
               {o.label}
             </Text>
@@ -62,7 +61,7 @@ export function FilterChips<T extends string>({ options, value, onChange }: Filt
   );
 }
 
-const createStyles = ({ colors, palette }: AppTheme) =>
+const createStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     scroll: {
       flexGrow: 0,
@@ -88,12 +87,6 @@ const createStyles = ({ colors, palette }: AppTheme) =>
     },
     chipPressed: {
       backgroundColor: colors.buttonSecondaryPressed,
-    },
-    dot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: palette.green600,
     },
     label: {
       fontFamily: typography.fontFamily.jakarta.medium,

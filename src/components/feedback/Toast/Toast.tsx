@@ -173,7 +173,7 @@ export const Toast: React.FC<ToastProps> = React.memo(({ toast, onDismiss }) => 
           accessibilityRole="button"
           accessibilityLabel="Dismiss notification"
         >
-          <CloseIcon size={16} color={palette.gray400} />
+          <CloseIcon size={16} color={colors.iconSecondary} />
         </Pressable>
       </View>
     </Animated.View>

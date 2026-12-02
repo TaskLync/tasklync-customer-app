@@ -3,6 +3,7 @@ import {
   StyleSheet,
   View,
   Text,
+  Pressable,
 } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { FlashList } from '@shopify/flash-list';
@@ -51,7 +52,10 @@ export const CategoryWorkersList: React.FC<CategoryWorkersListProps> = ({
     isError,
     isEmpty,
     hasNextPage,
+    isLoadMoreError,
+    reachedPageCap,
     loadMore,
+    retryLoadMore,
     refetch,
   } = useInfiniteWorkers({
     // position comes from useCustomerCoords inside the hook (omitted when unknown)
@@ -78,10 +82,32 @@ export const CategoryWorkersList: React.FC<CategoryWorkersListProps> = ({
       );
     }
 
+    if (isLoadMoreError) {
+      return (
+        <Pressable
+          onPress={retryLoadMore}
+          style={styles.footerRetry}
+          accessibilityRole="button"
+          accessibilityLabel="Loading more workers failed. Try again"
+        >
+          <Text style={styles.footerText}>Couldn't load more workers.</Text>
+          <Text style={styles.footerRetryText}>Try again</Text>
+        </Pressable>
+      );
+    }
+
+    if (reachedPageCap) {
+      return (
+        <Text style={styles.footerText}>
+          Showing the top {workers.length} workers. Narrow the filters to see others.
+        </Text>
+      );
+    }
+
     if (!hasNextPage && workers.length > 0) {
       return (
         <Text style={styles.footerText}>
-          All {total} workers shown
+          All {workers.length} workers shown
         </Text>
       );
     }
@@ -112,7 +138,8 @@ export const CategoryWorkersList: React.FC<CategoryWorkersListProps> = ({
     );
   }
 
-  if (isError) {
+  // Only a failed first load replaces the list; a failed refresh keeps what is already shown.
+  if (isError && workers.length === 0) {
     return (
       <Animated.View style={styles.emptyContainer} entering={FadeIn.duration(200)}>
         <StickyListHeader
@@ -225,6 +252,17 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   },
   footerPadding: {
     height: 16,
+  },
+  footerRetry: {
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  footerRetryText: {
+    fontFamily: typography.fontFamily.jakarta.semiBold,
+    fontSize: 14,
+    color: colors.primaryDark,
+    marginTop: -12,
+    paddingVertical: 8,
   },
 });
 

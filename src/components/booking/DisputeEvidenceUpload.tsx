@@ -29,7 +29,7 @@ export const DisputeEvidenceUpload: React.FC<DisputeEvidenceUploadProps> = ({
   onRetrySlot,
   disabled = false,
 }) => {
-  const { colors, palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const [activeSlotIndex, setActiveSlotIndex] = useState<number | null>(null);
 
@@ -87,7 +87,7 @@ export const DisputeEvidenceUpload: React.FC<DisputeEvidenceUploadProps> = ({
               onPress={() => setActiveSlotIndex(null)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <CloseIcon size={20} color={colors.textSecondary} />
+              <CloseIcon size={20} color={colors.iconSecondary} />
             </Pressable>
           </View>
 
@@ -97,7 +97,7 @@ export const DisputeEvidenceUpload: React.FC<DisputeEvidenceUploadProps> = ({
             onPress={() => handleSelectSource('camera')}
           >
             <View style={styles.optionIconCircle}>
-              <CameraIcon size={20} color={colors.primaryDark} />
+              <CameraIcon size={20} color={colors.iconPrimary} />
             </View>
             <View style={styles.optionTextCol}>
               <Text style={styles.optionTitle}>Take Photo</Text>
@@ -115,7 +115,7 @@ export const DisputeEvidenceUpload: React.FC<DisputeEvidenceUploadProps> = ({
             onPress={() => handleSelectSource('gallery')}
           >
             <View style={styles.optionIconCircle}>
-              <ImageIcon size={20} color={palette.infoDark} />
+              <ImageIcon size={20} color={colors.iconPrimary} />
             </View>
             <View style={styles.optionTextCol}>
               <Text style={styles.optionTitle}>Choose from Library</Text>
@@ -190,7 +190,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: palette.gray100,
+    backgroundColor: colors.iconSurface,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.md,

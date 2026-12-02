@@ -277,7 +277,7 @@ export const LocationSelectSheet = forwardRef<LocationSelectSheetRef, LocationSe
               accessibilityRole="button"
               accessibilityLabel="Close location selector"
             >
-              <CloseIcon size={20} color={colors.textPrimary} />
+              <CloseIcon size={20} color={colors.iconPrimary} />
             </Pressable>
           </View>
 
@@ -307,7 +307,7 @@ export const LocationSelectSheet = forwardRef<LocationSelectSheetRef, LocationSe
                 {isLocating || isSwitchingGPS ? (
                   <ActivityIndicator size="small" color={colors.primary} />
                 ) : (
-                  <NavigationIcon size={18} color={colors.primary} strokeWidth={2.4} />
+                  <NavigationIcon size={18} color={isGPSActive ? colors.iconActive : colors.iconPrimary} strokeWidth={2.4} />
                 )}
               </View>
               <View style={styles.actionTextWrap}>
@@ -330,7 +330,7 @@ export const LocationSelectSheet = forwardRef<LocationSelectSheetRef, LocationSe
                   <CheckIcon size={14} color={colors.primaryDark} strokeWidth={2.8} />
                 </View>
               ) : (
-                <ChevronRightIcon size={18} color={colors.textMuted} />
+                <ChevronRightIcon size={18} color={colors.iconSecondary} />
               )}
             </Pressable>
 
@@ -349,7 +349,7 @@ export const LocationSelectSheet = forwardRef<LocationSelectSheetRef, LocationSe
             ) : safeAddressList.length === 0 ? (
               <View style={styles.emptyCard}>
                 <View style={styles.emptyIconWrap}>
-                  <LocationIcon size={22} color={colors.textMuted} />
+                  <LocationIcon size={22} color={colors.iconSecondary} />
                 </View>
                 <View style={styles.emptyTextWrap}>
                   <Text style={styles.emptyTitle}>No saved addresses yet</Text>
@@ -388,7 +388,7 @@ export const LocationSelectSheet = forwardRef<LocationSelectSheetRef, LocationSe
                       >
                         <IconComp
                           size={18}
-                          color={active ? colors.primaryDark : palette.gray600}
+                          color={active ? colors.primaryDark : colors.iconPrimary}
                           strokeWidth={2.2}
                         />
                       </View>
@@ -420,7 +420,7 @@ export const LocationSelectSheet = forwardRef<LocationSelectSheetRef, LocationSe
                           <CheckIcon size={14} color={colors.primaryDark} strokeWidth={2.8} />
                         </View>
                       ) : (
-                        <ChevronRightIcon size={16} color={colors.textMuted} />
+                        <ChevronRightIcon size={16} color={colors.iconSecondary} />
                       )}
                     </Pressable>
                   );
@@ -440,7 +440,7 @@ export const LocationSelectSheet = forwardRef<LocationSelectSheetRef, LocationSe
               accessibilityLabel="Add new address"
             >
               <View style={[styles.iconCircle, { backgroundColor: colors.bgInput }]}>
-                <PlusIcon size={18} color={colors.textPrimary} strokeWidth={2.4} />
+                <PlusIcon size={18} color={colors.iconPrimary} strokeWidth={2.4} />
               </View>
               <View style={styles.actionTextWrap}>
                 <Text style={styles.actionTitle}>Add New Address</Text>
@@ -448,7 +448,7 @@ export const LocationSelectSheet = forwardRef<LocationSelectSheetRef, LocationSe
                   Search location or pinpoint on map
                 </Text>
               </View>
-              <ChevronRightIcon size={18} color={colors.textMuted} />
+              <ChevronRightIcon size={18} color={colors.iconSecondary} />
             </Pressable>
 
             {/* Manage Addresses Footer Link */}

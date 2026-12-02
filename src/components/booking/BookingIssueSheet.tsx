@@ -99,7 +99,7 @@ export const BookingIssueSheet: React.FC<BookingIssueSheetProps> = ({
           <View style={styles.grabber} />
 
           <View style={styles.iconCircle}>
-            <Icon size={24} color={kind === 'retryable' ? colors.textSecondary : palette.amberDark} strokeWidth={2} />
+            <Icon size={24} color={kind === 'retryable' ? colors.iconSecondary : palette.amberDark} strokeWidth={2} />
           </View>
 
           <Text style={styles.title} maxFontSizeMultiplier={1.3}>{copy.title}</Text>

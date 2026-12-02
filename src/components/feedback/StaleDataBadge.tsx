@@ -25,7 +25,7 @@ const BADGE_HEIGHT = NETWORK_CONFIG.STALE_BADGE_HEIGHT; // 20px
  */
 export const StaleDataBadge: React.FC<StaleDataBadgeProps> = React.memo(
   ({ cachedAt, style, showIcon = true }) => {
-    const { palette } = useAppTheme();
+    const { colors } = useAppTheme();
     const styles = useThemedStyles(createStyles);
     const { label, fullAccessibilityLabel, isStale } = useStaleDataLabel(cachedAt);
 
@@ -43,7 +43,7 @@ export const StaleDataBadge: React.FC<StaleDataBadgeProps> = React.memo(
         {showIcon && (
           <ClockIcon
             size={10}
-            color={palette.gray400}
+            color={colors.iconSecondary}
             strokeWidth={2}
             style={styles.icon}
           />

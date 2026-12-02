@@ -10,7 +10,7 @@ export interface CardBrandIconProps {
 }
 
 export const CardBrandIcon: React.FC<CardBrandIconProps> = ({ brand = 'unknown', size = 'md' }) => {
-  const { palette } = useAppTheme();
+  const { colors, palette } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const normalized = (brand || 'unknown').toLowerCase();
 
@@ -172,7 +172,7 @@ export const CardBrandIcon: React.FC<CardBrandIconProps> = ({ brand = 'unknown',
         },
       ]}
     >
-      <CreditCardIcon size={14} color={palette.gray600} />
+      <CreditCardIcon size={14} color={colors.iconPrimary} />
     </View>
   );
 };

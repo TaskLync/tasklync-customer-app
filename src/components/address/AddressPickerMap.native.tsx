@@ -14,19 +14,21 @@ import {
   AccessibilityInfo,
 } from 'react-native';
 import MapView, { PROVIDER_GOOGLE, PROVIDER_DEFAULT } from 'react-native-maps';
+import Constants from 'expo-constants';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { LocationIcon } from '../ui/Icon/icons';
+import { LocationIcon, LocationOffIcon } from '../ui/Icon/icons';
 import { MapRegion } from '../../types/address.types';
 import { FAISALABAD_DEFAULT_REGION } from '../../config/serviceArea.config';
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from '../../design/mapStyles';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 import { fontFamily } from '../../design';
 import { trackLocationEvent } from '../../services/location/locationTelemetry';
+import { nativeMapAvailability } from '../../utils/mapsAvailability';
 
 export interface AddressPickerMapRef {
   animateToRegion: (region: MapRegion, duration?: number) => void;
@@ -45,6 +47,14 @@ export interface AddressPickerMapProps {
 }
 
 const DEFAULT_REGION: MapRegion = FAISALABAD_DEFAULT_REGION;
+
+/**
+ * Decided once per app launch from the config baked into this build. Without a Google Maps key the
+ * Android Maps SDK crashes the whole app natively when a MapView is created ("API key not found"),
+ * so the map is not mounted at all in that case (see utils/mapsAvailability).
+ */
+const MAP_AVAILABILITY = nativeMapAvailability(Platform.OS, Constants.expoConfig?.extra?.googleMapsKey);
+let reportedUnavailable = false;
 /** No tiles after this long usually means no connectivity / key or billing problem. */
 const MAP_LOAD_TIMEOUT_MS = 12_000;
 
@@ -60,6 +70,18 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
     // Tiles never loading must be explained, not shown as a blank map. The pin, search and "use my
     // location" keep working; the overlay disappears as soon as the map renders.
     useEffect(() => {
+      if (!MAP_AVAILABILITY.available) {
+        // Never silent: this is a build/configuration fault, reported once per launch.
+        if (!reportedUnavailable) {
+          reportedUnavailable = true;
+          console.error(
+            '[AddressPickerMap] Google Maps API key is missing from this Android build; the map is disabled to avoid a native crash. ' +
+              'Set GOOGLE_MAPS_KEY as an EAS environment variable and rebuild.'
+          );
+          trackLocationEvent('map_unavailable', { reason: MAP_AVAILABILITY.reason });
+        }
+        return;
+      }
       loadTimerRef.current = setTimeout(() => {
         if (isMountedRef.current) {
           setTilesFailed(true);
@@ -124,6 +146,7 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
           typeof region?.longitude === 'number' &&
           !isNaN(region.longitude)
         ) {
+          if (!MAP_AVAILABILITY.available) return;
           if (!isMapReadyRef.current) {
             pendingAnimateRegionRef.current = { region, duration };
             return;
@@ -208,6 +231,23 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
       transform: [{ scale: shadowScale.value }],
       opacity: shadowOpacity.value,
     }));
+
+    if (!MAP_AVAILABILITY.available) {
+      // The screen stays fully usable: search and "Use my location" still set the address.
+      return (
+        <View style={[styles.container, styles.unavailable]} accessibilityLiveRegion="polite">
+          <View style={styles.unavailableIcon}>
+            <LocationOffIcon size={28} color={colors.iconSecondary} strokeWidth={2} />
+          </View>
+          <Text style={styles.unavailableTitle} maxFontSizeMultiplier={1.3}>
+            Map isn&apos;t available right now
+          </Text>
+          <Text style={styles.unavailableText} maxFontSizeMultiplier={1.3}>
+            Search for your area or street above, or tap &quot;Use my location&quot;. You can still save your address.
+          </Text>
+        </View>
+      );
+    }
 
     return (
       <View style={styles.container}>
@@ -296,6 +336,39 @@ const createStyles = ({ palette, colors }: AppTheme) => StyleSheet.create({
     flex: 1,
     position: 'relative',
     overflow: 'hidden',
+  },
+  unavailable: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+    // Keep the message clear of the search bar (top) and the confirm sheet (bottom).
+    paddingTop: 40,
+    paddingBottom: 220,
+    backgroundColor: colors.background,
+  },
+  unavailableIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.iconSurface,
+    marginBottom: 14,
+  },
+  unavailableTitle: {
+    fontFamily: fontFamily.poppins.semiBold,
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.textPrimary,
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  unavailableText: {
+    fontFamily: fontFamily.jakarta.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textSecondary,
+    textAlign: 'center',
   },
   map: {
     position: 'absolute',

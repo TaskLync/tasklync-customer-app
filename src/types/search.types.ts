@@ -96,6 +96,13 @@ export interface SearchWorkersParams {
   page?: number | undefined;
   /** Page size (1..20) */
   limit?: number | undefined;
+  /** Opaque keyset cursor from the previous page's meta.next_cursor (page is then ignored, no page cap) */
+  cursor?: string | undefined;
+  /**
+   * How lat/lng are used. 'filter' (default): lat+lng+radius, only workers inside the radius.
+   * 'rank': lat+lng only — every eligible worker, ranked partly by proximity, with distance_meters.
+   */
+  geoMode?: 'filter' | 'rank' | undefined;
 }
 
 export type SearchParams = SearchWorkersParams;
@@ -136,6 +143,8 @@ export interface SearchPaginationMeta {
   total: number;
   total_pages: number;
   has_next: boolean;
+  /** search-service v1.3+: pass back as `cursor` for the next page; null on the last page */
+  next_cursor?: string | null;
 }
 
 export interface PaginatedSearchResponse {
@@ -152,6 +161,8 @@ export interface SearchResult {
   limit: number;
   totalPages: number;
   hasMore: boolean;
+  /** Keyset cursor for the next page (null/undefined = none, or an older backend without cursors) */
+  nextCursor?: string | null;
   meta: SearchPaginationMeta;
 }
 

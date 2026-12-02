@@ -24,7 +24,6 @@ export interface BookingDraftState {
   workerId: string | null;
   addressId: string | null;
   address: BookingAddress | null;
-  note: string;
 
   // Actions
   setSelectedDate: (date: string | null) => void;
@@ -32,7 +31,6 @@ export interface BookingDraftState {
   setWorkerId: (workerId: string | null) => void;
   setAddressId: (addressId: string | null) => void;
   setAddress: (address: BookingAddress | null) => void;
-  setNote: (note: string) => void;
   resetDraft: () => void;
   hydrate: () => void;
 }
@@ -43,7 +41,6 @@ export const useBookingDraftStore = create<BookingDraftState>((set, get) => ({
   workerId: null,
   addressId: null,
   address: null,
-  note: '',
 
   setSelectedDate: (selectedDate) => {
     const updatedSlot = get().selectedDate === selectedDate ? get().selectedTimeSlot : null;
@@ -86,14 +83,6 @@ export const useBookingDraftStore = create<BookingDraftState>((set, get) => ({
     } catch (_e) {}
   },
 
-  setNote: (note) => {
-    const newState = { note };
-    set(newState);
-    try {
-      storage.set(STORAGE_KEY, JSON.stringify({ ...get(), ...newState }));
-    } catch (_e) {}
-  },
-
   resetDraft: () => {
     try {
       storage.remove(STORAGE_KEY);
@@ -104,7 +93,6 @@ export const useBookingDraftStore = create<BookingDraftState>((set, get) => ({
       workerId: null,
       addressId: null,
       address: null,
-      note: '',
     });
   },
 
@@ -119,7 +107,7 @@ export const useBookingDraftStore = create<BookingDraftState>((set, get) => ({
           workerId: parsed.workerId || null,
           addressId: parsed.addressId || null,
           address: parsed.address || null,
-          note: parsed.note || '',
+          // A `note` saved by older builds (checkout "Note for provider", now removed) is ignored, never sent.
         });
       }
     } catch (_e) {}

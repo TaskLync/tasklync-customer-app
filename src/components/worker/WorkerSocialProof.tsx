@@ -28,7 +28,7 @@ export const WorkerSocialProof = ({
 
   return (
     <View style={[styles.container, style]}>
-      <UsersIcon size={16} color={colors.primary} />
+      <UsersIcon size={16} color={colors.iconSecondary} />
       <Text style={styles.textContainer}>
         <Text style={styles.mutedText}>Trusted by </Text>
         <Text style={styles.highlightText}>{formattedCount}</Text>

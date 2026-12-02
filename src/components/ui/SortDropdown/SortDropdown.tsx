@@ -11,6 +11,7 @@ import { ActionSheet, ActionItem } from '../../layout/ActionSheet/ActionSheet';
 import { SortOption } from '../../../types/search.types';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../../theme/useAppTheme';
 
+import { layout } from '@design/spacing';
 interface SortDropdownProps {
   currentSort: SortOption;
   onSortChange: (sort: SortOption) => void;
@@ -126,6 +127,6 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     color: colors.primary,
   },
   icon: {
-    marginLeft: 2,
+    marginLeft: layout.iconGapMicro,
   },
 });

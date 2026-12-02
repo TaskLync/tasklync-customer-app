@@ -23,7 +23,7 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
   onPrev,
   onNext,
 }) => {
-  const { colors, palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const handlePrev = onPrevMonth ?? onPrev ?? (() => {});
   const handleNext = onNextMonth ?? onNext ?? (() => {});
@@ -45,7 +45,7 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
         >
           <ChevronLeftIcon
             size={20}
-            color={canGoPrev ? colors.textPrimary : palette.gray300}
+            color={canGoPrev ? colors.iconPrimary : colors.iconDisabled}
             strokeWidth={2.2}
           />
         </Pressable>
@@ -58,7 +58,7 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
           accessibilityRole="button"
           accessibilityLabel="Next Month"
         >
-          <ChevronRightIcon size={20} color={colors.textPrimary} strokeWidth={2.2} />
+          <ChevronRightIcon size={20} color={colors.iconPrimary} strokeWidth={2.2} />
         </Pressable>
       </View>
     </View>

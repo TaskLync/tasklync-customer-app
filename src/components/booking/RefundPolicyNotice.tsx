@@ -51,7 +51,6 @@ export const RefundPolicyNotice: React.FC<RefundPolicyNoticeProps> = ({
       accessibilityLabel={`Refund: ${refundLabel}${formattedAmount ? `, ${formattedAmount}` : ''}`}
     >
       <View style={styles.labelCol}>
-        <View style={[styles.dot, isFullRefund && styles.dotFull, isPartialRefund && styles.dotPartial]} />
         <Text style={[styles.labelText, isFullRefund && styles.labelTextFull]}>
           {refundLabel}
         </Text>
@@ -94,18 +93,6 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.textMuted,
-  },
-  dotFull: {
-    backgroundColor: palette.green500,
-  },
-  dotPartial: {
-    backgroundColor: palette.warning,
   },
   labelText: {
     fontFamily: fontFamily.jakarta.semiBold,

@@ -71,7 +71,7 @@ export const ReviewWorkerContext: React.FC<ReviewWorkerContextProps> = ({
           />
         ) : (
           <View style={styles.avatarFallback}>
-            <UserIcon size={20} color={colors.textMuted} />
+            <UserIcon size={20} color={colors.iconSecondary} />
           </View>
         )}
       </WorkerProfileLink>

@@ -212,8 +212,7 @@ export const buildColors = (palette: Palette, mode: ThemeMode) => ({
   buttonDestructive: '#DC2626', // white label 4.8:1 in both themes
   buttonDestructivePressed: '#B91C1C',
   buttonDestructiveText: palette.pureWhite,
-  iconPrimary: palette.gray900,
-  iconSecondary: palette.gray600,
+  // ── Icons: ONE neutral system for ordinary interface icons (see `Icons` section below) ──
   // Neutral field tokens: borderless inputs and quiet icon tiles (no slate tint, no brand colour)
   textStrong: palette.neutralText,
   textSubtle: palette.neutralTextMuted,
@@ -221,7 +220,6 @@ export const buildColors = (palette: Palette, mode: ThemeMode) => ({
   fieldSurfaceActive: palette.neutralSurfaceRaised,
   fieldBorder: palette.neutralBorder,
   fieldBorderActive: palette.neutralBorderStrong,
-  iconSubtle: palette.neutralIcon,
   inverseSurface: palette.inverse,
   onBrand: palette.pureWhite,
   pureWhite: palette.pureWhite,
@@ -266,10 +264,15 @@ export const buildColors = (palette: Palette, mode: ThemeMode) => ({
   textInfo: palette.blue600, // #2563EB
   textInfoDark: palette.blue800, // #1E40AF
 
-  // Icons (semantic): neutral grey in light, off-white in dark; green only for active/selected
-  iconDefault: mode === 'dark' ? palette.gray900 : palette.gray500, // #64748B (4.8:1 on white) / #F0F2F5
-  iconActive: palette.green600, // selected/active, matches the existing primary active state
-  iconDisabled: palette.gray300,
+  // Icons — the single colour system for ORDINARY interface icons (navigation, location, search,
+  // profile, message, utility, tiles, empty states). Charcoal/grey in light, off-white/grey in dark.
+  // Brand/status colour is reserved for meaning: iconActive (selected), success checks, verified
+  // shields, offers, danger/warning — and an icon inside a coloured action takes its label's colour.
+  iconPrimary: mode === 'dark' ? palette.gray800 : palette.gray700, // light #334155 charcoal (10.4:1) · dark #E0E4E9 soft white
+  iconSecondary: palette.gray500, // light #64748B (4.8:1 on white) · dark #9AA3AF
+  iconDisabled: palette.gray300, // light #CBD5E1 · dark #5A626D (disabled: contrast-exempt)
+  iconSurface: palette.gray100, // tile/circle behind an icon: light #F1F5F9 · dark #22262B
+  iconActive: palette.green600, // selected/active state only
 
   // Borders
   border: palette.softGray, // #E2E8F0

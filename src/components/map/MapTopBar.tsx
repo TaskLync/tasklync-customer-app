@@ -40,7 +40,7 @@ export const MapTopBar: FC<MapTopBarProps> = ({
           accessibilityLabel="Go back"
           accessibilityRole="button"
         >
-          <ArrowLeftIcon size={20} color={colors.textPrimary} />
+          <ArrowLeftIcon size={20} color={colors.iconPrimary} />
         </Pressable>
 
         {showSearchBar && (

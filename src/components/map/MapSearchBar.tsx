@@ -34,7 +34,7 @@ export const MapSearchBar: FC<MapSearchBarProps> = ({
       accessibilityRole="search"
       accessibilityLabel="Search services or workers"
     >
-      <SearchIcon size={18} color={colors.textMuted} style={styles.searchIcon} />
+      <SearchIcon size={18} color={colors.iconSecondary} style={styles.searchIcon} />
       <Text style={styles.placeholderText} numberOfLines={1}>
         {placeholder}
       </Text>
@@ -45,7 +45,7 @@ export const MapSearchBar: FC<MapSearchBarProps> = ({
         accessibilityRole="button"
         accessibilityLabel="Open search filters"
       >
-        <FilterIcon size={16} color={colors.primaryDark} />
+        <FilterIcon size={16} color={colors.iconPrimary} />
       </Pressable>
     </Pressable>
   );

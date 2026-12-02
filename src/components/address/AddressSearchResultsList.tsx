@@ -15,7 +15,7 @@ import {
   LocationOffIcon,
 } from '../ui/Icon/icons';
 import { PlacePrediction } from '../../types/address.types';
-import { fontFamily, radius, fontSize, shadows } from '../../design';
+import { fontFamily, radius, fontSize, shadows, layout } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 export interface AddressSearchResultsListProps {
@@ -77,7 +77,7 @@ export const AddressSearchResultsList: React.FC<AddressSearchResultsListProps> =
       {!isLoading && !isError && isQueryActive && predictions.length === 0 && (
         <View style={styles.emptyContainer}>
           <View style={styles.emptyIconWrap}>
-            <LocationOffIcon size={20} color={palette.gray400} strokeWidth={2} />
+            <LocationOffIcon size={20} color={colors.iconSecondary} strokeWidth={2} />
           </View>
           <Text style={styles.emptyTitle} maxFontSizeMultiplier={1.3}>
             No addresses found in Faisalabad
@@ -90,7 +90,7 @@ export const AddressSearchResultsList: React.FC<AddressSearchResultsListProps> =
       {isShowingRecents && (
         <View style={styles.recentsHeader}>
           <View style={styles.recentsTitleRow}>
-            <HistoryIcon size={14} color={palette.gray500} strokeWidth={2} />
+            <HistoryIcon size={14} color={colors.iconSecondary} strokeWidth={2} />
             <Text style={styles.recentsTitle} maxFontSizeMultiplier={1.3}>
               Recent Searches
             </Text>
@@ -104,7 +104,7 @@ export const AddressSearchResultsList: React.FC<AddressSearchResultsListProps> =
               accessibilityRole="button"
               accessibilityLabel="Clear recent search history"
             >
-              <DeleteIcon size={13} color={palette.gray400} />
+              <DeleteIcon size={13} color={colors.iconSecondary} />
               <Text style={styles.clearText} maxFontSizeMultiplier={1.3}>
                 Clear
               </Text>
@@ -137,9 +137,9 @@ export const AddressSearchResultsList: React.FC<AddressSearchResultsListProps> =
             >
               <View style={styles.iconCircle}>
                 {isShowingRecents ? (
-                  <HistoryIcon size={16} color={palette.gray500} />
+                  <HistoryIcon size={16} color={colors.iconSecondary} />
                 ) : (
-                  <LocationIcon size={16} color={colors.primaryDark} />
+                  <LocationIcon size={16} color={colors.iconSecondary} />
                 )}
               </View>
 
@@ -227,7 +227,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   clearBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: layout.iconGapCompact,
     paddingVertical: 2,
     paddingHorizontal: 6,
   },

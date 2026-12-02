@@ -76,7 +76,7 @@ export function DeclineQuoteModal({
             <View style={styles.headerRow}>
               <Text style={styles.title}>Decline Quote</Text>
               <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <CloseIcon size={20} color={palette.gray400} />
+                <CloseIcon size={20} color={colors.iconSecondary} />
               </TouchableOpacity>
             </View>
 

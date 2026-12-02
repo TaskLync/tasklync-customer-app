@@ -1,4 +1,4 @@
-import { useLocationStore } from '../../store/location.store';
+import { useLocationStore, type LocationErrorCode } from '../../store/location.store';
 import { locationService } from './location.service';
 import { resolveCurrentAddress } from './currentAddress';
 import { trackLocationEvent, startTimer } from './locationTelemetry';
@@ -19,6 +19,11 @@ import type { VerifiedLocation } from '../../types/location.types';
  * One run at a time: concurrent callers share the in-flight promise, so onboarding + HomeHeader +
  * live map never start parallel hardware sessions. Nothing here navigates or shows a blocking
  * loader; failures leave the UI on its honest "Select location" state. The promise never rejects.
+ *
+ * Each run first records the OS permission/services state and, when no position results, WHY
+ * (`locationError`), so the UI can tell permission denied / GPS off / temporary failure apart
+ * (see utils/locationAvailability). Coordinates reach the backend through the Nearby Workers query
+ * that the new position re-keys — there is no separate customer-location endpoint.
  */
 
 const HINT_TIMEOUT_MS = 1500;
@@ -60,6 +65,11 @@ function maybeResolveAddress(fix: VerifiedLocation) {
 export interface LocationBootstrapOptions {
   /** Called if this run (or the run it joins) lands a fresh GPS fix. */
   onFreshFix?: (fix: VerifiedLocation) => void;
+  /**
+   * Allow Android's "improve location accuracy" system dialog during acquisition. Only for runs the
+   * customer just started deliberately (onboarding "Allow"); automatic runs never pop dialogs.
+   */
+  allowSettingsDialog?: boolean;
 }
 
 export function startLocationBootstrap(options: LocationBootstrapOptions = {}): Promise<void> {
@@ -68,10 +78,18 @@ export function startLocationBootstrap(options: LocationBootstrapOptions = {}): 
 
   const run = (async () => {
     const elapsed = startTimer();
+    const store = useLocationStore.getState();
+    store.setLocationError(null);
     // Only show the subtle "Locating..." label when there is nothing at all to show yet.
-    if (!useLocationStore.getState().currentLocation) useLocationStore.getState().setIsLocating(true);
+    if (!store.currentLocation) store.setIsLocating(true);
 
     try {
+      // Step 0 — permission & device services (cheap, deduplicated OS read). Not granted: nothing
+      // to acquire; the UI shows permission guidance from the store, never a GPS error.
+      const state = await locationService.checkLocationState();
+      useLocationStore.getState().applyPermissionState(state);
+      if (!state.granted) return;
+
       // Step 1 — instant: OS cached fix (bounded; never marked live / "you are here").
       const hint = await withTimeout(locationService.getMapCentreHint(), HINT_TIMEOUT_MS, null);
       if (hint && applyLowConfidence(hint, 'device-cache')) {
@@ -80,8 +98,18 @@ export function startLocationBootstrap(options: LocationBootstrapOptions = {}): 
         maybeResolveAddress(hint);
       }
 
+      // GPS switched off: report it instead of starting a hardware session (and never pop the
+      // Android "turn on location" dialog unasked — the guidance button does that).
+      if (!state.servicesEnabled) {
+        useLocationStore.getState().setLocationError('SERVICES_DISABLED');
+        trackLocationEvent('location_acquire', { outcome: 'SERVICES_DISABLED', ms: elapsed() });
+        return;
+      }
+
       // Step 2 — fresh GPS (bounded by acquireFreshGPSPosition's own timeout).
-      const result = await locationService.acquireFreshGPSPosition();
+      const result = await locationService.acquireFreshGPSPosition({
+        mayShowUserSettingsDialog: options.allowSettingsDialog === true,
+      });
       if (result.success) {
         const fix = result.location;
         if (isValidCoordinate(fix) && isNewerThanStored(fix)) {
@@ -104,8 +132,17 @@ export function startLocationBootstrap(options: LocationBootstrapOptions = {}): 
       const approx = result.error.approximateLocation;
       if (approx && applyLowConfidence(approx, 'approximate')) maybeResolveAddress(approx);
       trackLocationEvent('location_acquire', { outcome: result.error.code, ms: elapsed() });
+
+      const code = result.error.code;
+      if (code === 'PERMISSION_DENIED' || code === 'PERMISSION_BLOCKED') {
+        // Revoked mid-run: record the real permission state, not a GPS failure.
+        useLocationStore.getState().applyPermissionState(await locationService.checkLocationState());
+      } else {
+        useLocationStore.getState().setLocationError(toStoreErrorCode(code));
+      }
     } catch {
       // Never throw into UI code; the home screen stays usable with whatever it already has.
+      useLocationStore.getState().setLocationError('UNKNOWN');
     } finally {
       freshFixListeners.clear();
       useLocationStore.getState().setIsLocating(false);
@@ -116,4 +153,47 @@ export function startLocationBootstrap(options: LocationBootstrapOptions = {}): 
     inflight = null;
   });
   return inflight;
+}
+
+const KNOWN_ERROR_CODES: readonly LocationErrorCode[] = [
+  'SERVICES_DISABLED',
+  'TIMEOUT',
+  'LOW_ACCURACY',
+  'APPROXIMATE_PERMISSION',
+  'MOCK_DETECTED',
+  'UNKNOWN',
+];
+function toStoreErrorCode(code: string): LocationErrorCode {
+  return (KNOWN_ERROR_CODES as readonly string[]).includes(code) ? (code as LocationErrorCode) : 'UNKNOWN';
+}
+
+/** A device fix older than this is refreshed when the app returns to the foreground. */
+export const LOCATION_REFRESH_AFTER_MS = 5 * 60 * 1000;
+
+/**
+ * Foreground / resume entry point. Re-reads permission & services (detects changes made in
+ * Settings, revocation, GPS toggled), then starts the pipeline only when it is useful: no position
+ * yet, access/GPS just recovered, or the last fix is old (the customer may have moved).
+ * Cheap when nothing changed: one OS permission read, no GPS session.
+ */
+export async function refreshLocationIfNeeded(): Promise<void> {
+  try {
+    const before = useLocationStore.getState();
+    const wasUsable = before.permissionChecked && before.permissionStatus === 'granted' && before.isServicesEnabled;
+
+    const state = await locationService.checkLocationState();
+    useLocationStore.getState().applyPermissionState(state);
+    const s = useLocationStore.getState();
+    if (!state.granted || !state.servicesEnabled || s.locationMode !== 'gps') {
+      if (state.granted && !state.servicesEnabled) s.setLocationError('SERVICES_DISABLED');
+      return;
+    }
+
+    const fixAge = s.locationFix ? Date.now() - s.locationFix.timestamp : Number.POSITIVE_INFINITY;
+    if (!s.currentLocation || !wasUsable || s.locationError || fixAge > LOCATION_REFRESH_AFTER_MS) {
+      await startLocationBootstrap();
+    }
+  } catch {
+    // never throws into UI code
+  }
 }

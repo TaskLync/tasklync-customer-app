@@ -865,14 +865,22 @@ export const bookingApi = {
     // them they stay undefined so the UI can show "location unavailable" instead of a fake position.
     const response = await apiClient.get<any>(`/bookings/${id}/track`);
     const raw = response.data?.data || response.data || {};
-    const lat = raw.worker_latitude ?? raw.latitude;
-    const lng = raw.worker_longitude ?? raw.longitude;
+    // The backend nests the position: `worker_location: { latitude, longitude, updated_seconds_ago,
+    // distance_to_site_meters, eta_minutes_estimate }` (null when the worker is not shared / is stale).
+    // Flat legacy fields are still read so an older backend keeps working.
+    const wl = raw.worker_location && typeof raw.worker_location === 'object' ? raw.worker_location : null;
+    const lat = wl?.latitude ?? raw.worker_latitude ?? raw.latitude;
+    const lng = wl?.longitude ?? raw.worker_longitude ?? raw.longitude;
+    const ago = typeof wl?.updated_seconds_ago === 'number' ? wl.updated_seconds_ago : undefined;
     return {
       ...raw,
       booking_id: raw.booking_id ?? id,
       worker_latitude: typeof lat === 'number' ? lat : undefined,
       worker_longitude: typeof lng === 'number' ? lng : undefined,
-      last_updated_at: raw.last_updated_at ?? undefined,
+      last_updated_at:
+        raw.last_updated_at ?? (ago !== undefined ? new Date(Date.now() - ago * 1000).toISOString() : undefined),
+      distance_to_site_m: typeof wl?.distance_to_site_meters === 'number' ? wl.distance_to_site_meters : undefined,
+      eta_minutes: typeof wl?.eta_minutes_estimate === 'number' ? wl.eta_minutes_estimate : undefined,
     } as BookingTrackData;
   },
 

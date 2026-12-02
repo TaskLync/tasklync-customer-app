@@ -54,7 +54,6 @@ export function useCreateBooking() {
     workerId: draftWorkerId,
     addressId,
     address,
-    note,
   } = useBookingDraftStore();
 
   // A second tap must never start a second request (the idempotency key makes it harmless, this makes it free).
@@ -168,7 +167,6 @@ export function useCreateBooking() {
         address_text: addrText,
         latitude: lat,
         longitude: lng,
-        description: note || undefined,
         ...(options?.couponCode && trimCode(options.couponCode)
           ? { coupon_code: trimCode(options.couponCode) }
           : {}),
@@ -233,7 +231,6 @@ export function useCreateBooking() {
     selectedTimeSlot,
     addressId,
     address,
-    note,
     token,
   ]);
 

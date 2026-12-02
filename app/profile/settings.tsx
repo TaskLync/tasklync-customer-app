@@ -34,7 +34,7 @@ import { useThemeStore } from '../../src/store/theme.store';
  * 5. Full Persistence: MMKV storage cache + background sync with graceful error handling.
  */
 export default function SettingsScreen() {
-  const { colors, palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -67,7 +67,7 @@ export default function SettingsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={20} color={colors.textPrimary} strokeWidth={2} />
+          <ArrowLeftIcon size={20} color={colors.iconPrimary} strokeWidth={2} />
         </TouchableOpacity>
 
         <Text style={styles.headerTitle} maxFontSizeMultiplier={1.3}>
@@ -88,7 +88,7 @@ export default function SettingsScreen() {
         <SettingsSection title="Appearance">
           <SettingsRow
             label="Theme"
-            icon={<MoonIcon size={18} color={palette.gray500} />}
+            icon={<MoonIcon size={18} color={colors.iconSecondary} />}
             rightElement={<ThemeToggle value={themePreference} onChange={setThemePreference} />}
           />
         </SettingsSection>
@@ -105,14 +105,14 @@ export default function SettingsScreen() {
         <SettingsSection title="About & Legal">
           <SettingsRow
             label="Terms of service"
-            icon={<DocumentIcon size={18} color={palette.gray500} />}
+            icon={<DocumentIcon size={18} color={colors.iconSecondary} />}
             showChevron={true}
             onPress={() => handleOpenLegal('https://tasklync.pk/terms')}
           />
 
           <SettingsRow
             label="Privacy policy"
-            icon={<ShieldCheckIcon size={18} color={palette.gray500} />}
+            icon={<ShieldCheckIcon size={18} color={colors.iconSecondary} />}
             showChevron={true}
             onPress={() => handleOpenLegal('https://tasklync.pk/privacy')}
           />
@@ -120,7 +120,7 @@ export default function SettingsScreen() {
           <AppVersionRow
             version="v1.0.0"
             buildNumber="Build 37"
-            icon={<InfoIcon size={18} color={palette.gray500} />}
+            icon={<InfoIcon size={18} color={colors.iconSecondary} />}
           />
         </SettingsSection>
       </ScrollView>

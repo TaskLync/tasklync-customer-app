@@ -58,12 +58,14 @@ SearchChip.displayName = 'SearchChip';
 
 const createStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
+    // One fixed height for every chip; label centred both ways.
     chip: {
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'center',
       gap: 6,
-      minHeight: 36,
-      paddingHorizontal: 14,
+      height: 36,
+      paddingHorizontal: 16,
       borderRadius: radius.pill,
     },
     pressed: {

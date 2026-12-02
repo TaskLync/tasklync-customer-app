@@ -101,7 +101,7 @@ export const WorkerCard: React.FC<WorkerCardProps> = ({ worker }) => {
            worker.availabilityStatus === 'BUSY' ? 'Busy' : 'Offline'}
         </Text>
         <View style={styles.chevron}>
-          <ChevronRightIcon size={14} color={colors.textMuted} />
+          <ChevronRightIcon size={14} color={colors.iconSecondary} />
         </View>
       </View>
     </AnimatedPressable>

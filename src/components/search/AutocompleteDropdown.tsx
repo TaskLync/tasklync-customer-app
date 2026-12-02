@@ -16,7 +16,7 @@ export const AutocompleteDropdown: React.FC<AutocompleteDropdownProps> = ({
   onSelect,
   visible,
 }) => {
-  const { colors, palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   if (!visible || !suggestions || suggestions.length === 0) return null;
 
@@ -40,9 +40,9 @@ export const AutocompleteDropdown: React.FC<AutocompleteDropdownProps> = ({
           >
             <View style={[styles.iconWrap, isCategory ? styles.categoryIconWrap : styles.workerIconWrap]}>
               {isCategory ? (
-                <LayersIcon size={15} color={colors.primary} />
+                <LayersIcon size={15} color={colors.iconPrimary} />
               ) : (
-                <UserIcon size={15} color={palette.blue600} />
+                <UserIcon size={15} color={colors.iconPrimary} />
               )}
             </View>
 
@@ -62,7 +62,7 @@ export const AutocompleteDropdown: React.FC<AutocompleteDropdownProps> = ({
               </Text>
             </View>
 
-            <ArrowUpRightIcon size={16} color={colors.textMuted} />
+            <ArrowUpRightIcon size={16} color={colors.iconSecondary} />
           </Pressable>
         );
       })}
@@ -71,26 +71,23 @@ export const AutocompleteDropdown: React.FC<AutocompleteDropdownProps> = ({
 };
 
 const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
+  // Borderless, shadowless suggestion surface: the soft fill alone separates it from the page.
+  // marginBottom (+ the chip row's own 4pt top padding) gives the chips 16pt of breathing room.
   container: {
     backgroundColor: colors.surfaceElevated,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: 16,
     overflow: 'hidden',
-    marginTop: 6,
+    marginTop: 8,
+    marginBottom: 12,
     marginHorizontal: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 4,
-    zIndex: 999,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    minHeight: 64,
+    paddingLeft: 14,
+    paddingRight: 16,
+    paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
@@ -101,22 +98,23 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     backgroundColor: colors.bgSection,
   },
   iconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginRight: 14,
   },
   categoryIconWrap: {
-    backgroundColor: colors.bgHover,
+    backgroundColor: colors.iconSurface,
   },
   workerIconWrap: {
-    backgroundColor: palette.blue50,
+    backgroundColor: colors.iconSurface,
   },
   labelContainer: {
     flex: 1,
-    gap: 2,
+    gap: 3,
+    marginRight: 12,
   },
   labelRow: {
     flexDirection: 'row',
@@ -135,7 +133,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   },
   typeSubLabel: {
     fontFamily: typography.fontFamily.jakarta.regular,
-    fontSize: 11.5,
+    fontSize: 12,
+    lineHeight: 16,
     color: colors.textMuted,
   },
 });

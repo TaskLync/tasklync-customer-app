@@ -1,7 +1,7 @@
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { PaymentMethod } from '../../types/payment.types';
 import { CardBrandIcon } from './CardBrandIcon';
-import { fontFamily, radius, spacing, shadows } from '../../design';
+import { fontFamily, radius, spacing, shadows, layout } from '../../design';
 import { CheckIcon, LockIcon } from '../ui/Icon/icons';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 import { showAlert } from '../feedback/AppAlert';
@@ -83,7 +83,7 @@ export const PaymentMethodPicker: React.FC<PaymentMethodPickerProps> = ({
                 )}
                 {!isEnabled && (
                   <View style={styles.disabledBadge}>
-                    <LockIcon size={10} color={colors.textMuted} />
+                    <LockIcon size={10} color={colors.iconSecondary} />
                     <Text style={styles.disabledBadgeText}>Disabled</Text>
                   </View>
                 )}
@@ -177,7 +177,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   disabledBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: layout.iconGapMicro,
     backgroundColor: palette.gray200,
     paddingHorizontal: 6,
     paddingVertical: 2,

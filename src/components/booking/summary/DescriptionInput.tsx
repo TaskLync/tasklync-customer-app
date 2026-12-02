@@ -54,9 +54,9 @@ export const DescriptionInput: React.FC<DescriptionInputProps> = ({
         </View>
 
         {isExpanded ? (
-          <ChevronUpIcon size={18} color={colors.textMuted} />
+          <ChevronUpIcon size={18} color={colors.iconSecondary} />
         ) : (
-          <ChevronDownIcon size={18} color={colors.textMuted} />
+          <ChevronDownIcon size={18} color={colors.iconSecondary} />
         )}
       </Pressable>
 

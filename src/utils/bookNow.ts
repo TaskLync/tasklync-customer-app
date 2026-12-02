@@ -72,9 +72,19 @@ export function unavailableMessage(name: string, status: WorkerAvailabilityStatu
   }
 }
 
+/**
+ * Can the customer start booking this worker for a FUTURE slot? Presence is not booking availability:
+ * a worker on a job right now (BUSY) is still bookable for a later time. The schedule screen shows only
+ * the slots worker-service reports free, and booking-service re-checks the chosen slot atomically.
+ * Offline / paused / inactive / unavailable workers keep their existing blocked behaviour.
+ */
+export function canBookFutureSlot(status: WorkerAvailabilityStatus | null | undefined): boolean {
+  return status === 'AVAILABLE' || status === 'BUSY';
+}
+
 export function resolveBookNow(i: BookNowInput): BookNowDecision {
   if (!i.isSignedIn) return { kind: 'SIGN_IN' };
-  if (i.availability !== 'AVAILABLE') {
+  if (!canBookFutureSlot(i.availability)) {
     return { kind: 'UNAVAILABLE', message: unavailableMessage(i.workerName, i.availability) };
   }
   if (i.cartItemCount > 0 && i.cartWorkerId === i.workerId) return { kind: 'CONTINUE' };

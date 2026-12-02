@@ -56,7 +56,7 @@ export default function PaymentMethodsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={22} color={colors.textPrimary} strokeWidth={2} />
+          <ArrowLeftIcon size={22} color={colors.iconPrimary} strokeWidth={2} />
         </Pressable>
 
         <Text style={styles.headerTitle} maxFontSizeMultiplier={1.3} accessibilityRole="header">
@@ -67,10 +67,9 @@ export default function PaymentMethodsScreen() {
       </View>
 
       <View style={styles.content}>
-        {/* Status: a quiet line with a single green dot */}
+        {/* Status: a quiet status line */}
         {!isLoading && cashActive ? (
           <View style={styles.statusRow} accessible accessibilityLabel="Cash on Delivery is active">
-            <View style={styles.statusDot} />
             <Text style={styles.statusText} maxFontSizeMultiplier={1.3}>
               Cash on Delivery is active
             </Text>
@@ -112,11 +111,11 @@ export default function PaymentMethodsScreen() {
           accessibilityLabel="Online payments are currently unavailable"
           accessibilityHint="Shows why only Cash on Delivery is available"
         >
-          <LockIcon size={15} color={colors.textMuted} strokeWidth={2} />
+          <LockIcon size={15} color={colors.iconSecondary} strokeWidth={2} />
           <Text style={styles.unavailableText} maxFontSizeMultiplier={1.3}>
             Online payments are currently unavailable
           </Text>
-          <InfoIcon size={15} color={colors.textMuted} strokeWidth={2} />
+          <InfoIcon size={15} color={colors.iconSecondary} strokeWidth={2} />
         </Pressable>
       </View>
     </View>
@@ -168,12 +167,6 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     gap: 8,
     marginBottom: 14,
     paddingHorizontal: 2,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.primary,
   },
   statusText: {
     fontFamily: fontFamily.jakarta.medium,

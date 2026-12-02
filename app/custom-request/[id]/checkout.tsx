@@ -151,7 +151,7 @@ export default function QuoteCheckoutScreen() {
       {/* Top Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
-          <ArrowLeftIcon size={22} color={palette.gray900} />
+          <ArrowLeftIcon size={22} color={colors.iconPrimary} />
         </TouchableOpacity>
         <View style={styles.headerInfo}>
           <Text style={styles.headerTitle}>Confirm Appointment</Text>
@@ -167,7 +167,7 @@ export default function QuoteCheckoutScreen() {
         {/* Step 1: Schedule Selection */}
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeaderRow}>
-            <CalendarIcon size={18} color={palette.green600} />
+            <CalendarIcon size={18} color={colors.iconPrimary} />
             <Text style={styles.sectionHeaderTitle}>Select Date & Arrival Window</Text>
           </View>
           <Text style={styles.sectionSubtext}>
@@ -214,7 +214,7 @@ export default function QuoteCheckoutScreen() {
         {/* Step 2: Service Location */}
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeaderRow}>
-            <LocationIcon size={18} color={palette.green600} />
+            <LocationIcon size={18} color={colors.iconPrimary} />
             <Text style={styles.sectionHeaderTitle}>Service Address</Text>
             <TouchableOpacity
               style={styles.changeLink}
@@ -227,7 +227,7 @@ export default function QuoteCheckoutScreen() {
           {checkout.selectedAddress ? (
             <View style={styles.addressBox}>
               <View style={styles.addressIconWrap}>
-                <LocationIcon size={18} color={palette.green600} />
+                <LocationIcon size={18} color={colors.iconPrimary} />
               </View>
               <View style={styles.addressTextWrap}>
                 <Text style={styles.addressLabel}>{checkout.selectedAddress.label || 'Home'}</Text>
@@ -251,13 +251,13 @@ export default function QuoteCheckoutScreen() {
         {/* Step 3: Payment Method (Locked to Cash on Delivery) */}
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeaderRow}>
-            <CashIcon size={18} color={palette.green600} />
+            <CashIcon size={18} color={colors.iconPrimary} />
             <Text style={styles.sectionHeaderTitle}>Payment Method</Text>
           </View>
 
           <View style={styles.paymentMethodBox}>
             <View style={styles.codIconWrap}>
-              <CashIcon size={22} color={colors.textGreen} />
+              <CashIcon size={22} color={colors.iconPrimary} />
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Text style={styles.codTitle}>Cash on Delivery (COD)</Text>

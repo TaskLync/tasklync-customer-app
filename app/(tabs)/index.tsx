@@ -8,7 +8,9 @@ import { SearchPromptBar } from '../../src/components/home/SearchPromptBar';
 import { CategoryGrid } from '../../src/components/home/CategoryGrid';
 import { CompanyRow } from '../../src/components/home/CompanyRow';
 import { NearbyWorkersList } from '../../src/components/home/NearbyWorkersList';
-import { BannerCarousel } from '../../src/components/home/BannerCarousel';
+// Admin-managed banners; falls back to the built-in BannerCarousel when none are available.
+import { PromoBannerSection } from '../../src/components/home/PromoBannerSection';
+import { PROMO_BANNERS_QUERY_KEY } from '../../src/hooks/usePromoBanners';
 import { AllWorkersSection } from '../../src/components/home/AllWorkersSection';
 import { CustomRefreshControl } from '../../src/components/feedback/CustomRefreshControl';
 
@@ -40,6 +42,7 @@ export default function HomeScreen() {
         refetchCompanies(),
         queryClient.invalidateQueries({ queryKey: ['workers'] }),
         queryClient.invalidateQueries({ queryKey: ['companies'] }),
+        queryClient.invalidateQueries({ queryKey: PROMO_BANNERS_QUERY_KEY }),
       ];
       if (locationMode === 'gps') {
         promises.push(getCurrentPosition(true));
@@ -80,7 +83,7 @@ export default function HomeScreen() {
         
         {/* 4. Promotional Banner */}
         <View style={styles.sectionSpacer}>
-          <BannerCarousel />
+          <PromoBannerSection />
         </View>
 
         {/* 5. Companies Section (Single Horizontal Row) */}

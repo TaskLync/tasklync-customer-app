@@ -34,7 +34,7 @@ export const BlockedWorkerRow: React.FC<BlockedWorkerRowProps> = ({
   onUnblock,
   isUnblocking = false,
 }) => {
-  const { palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const [popoverVisible, setPopoverVisible] = useState<boolean>(false);
 
@@ -66,7 +66,7 @@ export const BlockedWorkerRow: React.FC<BlockedWorkerRowProps> = ({
           />
         ) : (
           <View style={styles.avatarFallback}>
-            <UserIcon size={20} color={palette.gray500} />
+            <UserIcon size={20} color={colors.iconSecondary} />
           </View>
         )}
       </WorkerProfileLink>

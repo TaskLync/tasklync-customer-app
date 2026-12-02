@@ -16,6 +16,7 @@ import { typography } from '../../design/typography';
 import { springConfig } from '../../design/animations';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
+import { layout } from '@design/spacing';
 interface MapWorkerCardProps {
   worker: WorkerNearby;
   isSelected: boolean;
@@ -139,14 +140,14 @@ export const MapWorkerCard: FC<MapWorkerCardProps> = ({
           <View style={styles.dotSeparator} />
 
           <View style={styles.metaBadge}>
-            <LocationIcon size={11} color={colors.textMuted} />
+            <LocationIcon size={11} color={colors.iconSecondary} />
             <Text style={styles.distanceText}>{formattedDistance}</Text>
           </View>
         </View>
 
         {/* Response Time or Price */}
         <View style={styles.subMetaRow}>
-          <ClockIcon size={11} color={colors.textMuted} />
+          <ClockIcon size={11} color={colors.iconSecondary} />
           <Text style={styles.responseTimeText}>
             {worker.responseTimeMins
               ? `~${worker.responseTimeMins} mins response`
@@ -243,7 +244,7 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   metaBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: layout.iconGapMicro,
   },
   ratingText: {
     fontFamily: typography.fontFamily.inter.bold, // Inter font for measurement data

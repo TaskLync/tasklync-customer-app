@@ -80,7 +80,7 @@ export const CompanyServiceRow: React.FC<CompanyServiceRowProps> = React.memo(
         </View>
 
         {isQuote ? (
-          <ChevronRightIcon size={18} color={colors.textMuted} />
+          <ChevronRightIcon size={18} color={colors.iconSecondary} />
         ) : (
           <AddToCartButton
             serviceId={service.id}

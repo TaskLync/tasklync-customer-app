@@ -71,7 +71,7 @@ export const CardInputForm: React.FC<CardInputFormProps> = ({ onCardChange }) =>
       <View style={styles.inputGroup}>
         <Text style={styles.inputLabel}>CARD NUMBER</Text>
         <View style={styles.iconInputRow}>
-          <CreditCardIcon size={18} color={colors.textMuted} style={styles.inputIcon} />
+          <CreditCardIcon size={18} color={colors.iconSecondary} style={styles.inputIcon} />
           <TextInput
             style={styles.textInputWithIcon}
             value={cardNumber}
@@ -89,7 +89,7 @@ export const CardInputForm: React.FC<CardInputFormProps> = ({ onCardChange }) =>
         <View style={[styles.inputGroup, styles.halfWidth]}>
           <Text style={styles.inputLabel}>EXPIRY DATE</Text>
           <View style={styles.iconInputRow}>
-            <CalendarIcon size={16} color={colors.textMuted} style={styles.inputIcon} />
+            <CalendarIcon size={16} color={colors.iconSecondary} style={styles.inputIcon} />
             <TextInput
               style={styles.textInputWithIcon}
               value={expiry}
@@ -105,7 +105,7 @@ export const CardInputForm: React.FC<CardInputFormProps> = ({ onCardChange }) =>
         <View style={[styles.inputGroup, styles.halfWidth]}>
           <Text style={styles.inputLabel}>CVC / CVV</Text>
           <View style={styles.iconInputRow}>
-            <LockIcon size={16} color={colors.textMuted} style={styles.inputIcon} />
+            <LockIcon size={16} color={colors.iconSecondary} style={styles.inputIcon} />
             <TextInput
               style={styles.textInputWithIcon}
               value={cvc}

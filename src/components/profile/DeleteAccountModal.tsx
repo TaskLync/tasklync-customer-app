@@ -84,7 +84,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
               disabled={isLoading}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <CloseIcon size={20} color={colors.textSecondary} />
+              <CloseIcon size={20} color={colors.iconSecondary} />
             </TouchableOpacity>
           </View>
 

@@ -48,9 +48,9 @@ export const AddNewCardRow: React.FC<AddNewCardRowProps> = ({
         <View style={styles.leftGroup}>
           <View style={[styles.plusCircle, disabled && styles.plusCircleDisabled]}>
             {disabled ? (
-              <LockIcon size={16} color={colors.textMuted} strokeWidth={2.2} />
+              <LockIcon size={16} color={colors.iconSecondary} strokeWidth={2.2} />
             ) : (
-              <PlusIcon size={18} color={colors.primaryDark} strokeWidth={2.4} />
+              <PlusIcon size={18} color={colors.iconPrimary} strokeWidth={2.4} />
             )}
           </View>
           <View style={styles.textColumn}>
@@ -63,7 +63,7 @@ export const AddNewCardRow: React.FC<AddNewCardRowProps> = ({
           </View>
         </View>
 
-        <ChevronRightIcon size={18} color={colors.textMuted} />
+        <ChevronRightIcon size={18} color={colors.iconSecondary} />
       </Pressable>
     </View>
   );

@@ -1,5 +1,7 @@
+import { AppState, Platform, type AppStateStatus } from 'react-native';
 import {
   QueryClient,
+  focusManager,
   onlineManager,
   dehydrate,
   hydrate,
@@ -22,6 +24,21 @@ onlineManager.setEventListener((setOnline) => {
     setOnline(isOnline);
   });
 });
+
+// ----------------------------------------------------
+// 1b. Focus Manager: React Native has no window focus event, so without this TanStack treats the
+// app as always focused and `refetchInterval` polling (e.g. Nearby Workers) kept running while
+// the app sat in the background. Polling now pauses in the background and resumes on return.
+// refetchOnWindowFocus stays false globally, so returning to the app does not refetch everything.
+// ----------------------------------------------------
+if (Platform.OS !== 'web') {
+  focusManager.setEventListener((setFocused) => {
+    const sub = AppState.addEventListener('change', (status: AppStateStatus) => {
+      setFocused(status === 'active');
+    });
+    return () => sub.remove();
+  });
+}
 
 // ----------------------------------------------------
 // 2. Query Client Configuration with Granular Policies

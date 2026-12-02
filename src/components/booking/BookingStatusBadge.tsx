@@ -14,7 +14,6 @@ export function BookingStatusBadge({ status }: BookingStatusBadgeProps) {
 
   return (
     <View style={[styles.badge, { backgroundColor: config.bg }]}>
-      <View style={[styles.dot, { backgroundColor: config.color }]} />
       <Text style={[styles.label, { color: config.text }]} numberOfLines={1} ellipsizeMode="tail">
         {config.label}
       </Text>
@@ -32,13 +31,6 @@ const styles = StyleSheet.create({
     borderRadius: 100,
     flexShrink: 1,
     minWidth: 0,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginRight: 6,
-    flexShrink: 0,
   },
   label: {
     fontFamily: 'PlusJakartaSans-SemiBold',

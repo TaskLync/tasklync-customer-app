@@ -4,23 +4,27 @@ import { WorkerPublicProfile, WorkerSkill, WorkerServiceOffering } from '../type
 import { WorkerReview } from '../types/review.types';
 import { PaginatedResponse } from '../types/api.types';
 import { localStorage } from '../services/storage/local.storage';
+import { classifyProfileLoadError, profileRetryDelay, shouldRetryProfileLoad } from '../utils/workerProfileLoad';
+
+// Each profile resource is its own query (keyed by worker id, so a late response for one worker can
+// never fill another worker's screen) with the same retry policy: transient failures back off and
+// retry, a confirmed 404 does not. Failures THROW: a timeout must never be cached as "no data".
+const sectionQueryOptions = {
+  retry: shouldRetryProfileLoad,
+  retryDelay: profileRetryDelay,
+  staleTime: 300_000,
+} as const;
 
 export const useWorkerSkills = (workerId?: string | null) => {
   const safeWorkerId = workerId || '';
   const query = useQuery<WorkerSkill[], Error>({
     queryKey: ['worker', safeWorkerId, 'skills'],
     queryFn: async () => {
-      if (!safeWorkerId) return [];
-      try {
-        const res = await workerApi.getWorkerSkills(safeWorkerId);
-        if (Array.isArray(res)) return res;
-        return [];
-      } catch (_err) {
-        return [];
-      }
+      const res = await workerApi.getWorkerSkills(safeWorkerId);
+      return Array.isArray(res) ? res : [];
     },
     enabled: !!safeWorkerId,
-    staleTime: 300_000,
+    ...sectionQueryOptions,
   });
 
   return {
@@ -37,22 +41,17 @@ export const useWorkerServiceOfferings = (workerId?: string | null) => {
   const query = useQuery<WorkerServiceOffering[], Error>({
     queryKey: ['worker', safeWorkerId, 'services'],
     queryFn: async () => {
-      if (!safeWorkerId) return [];
-      try {
-        const res = await workerApi.getWorkerServices(safeWorkerId);
-        if (Array.isArray(res)) return res;
-        return [];
-      } catch (_err) {
-        return [];
-      }
+      const res = await workerApi.getWorkerServices(safeWorkerId);
+      return Array.isArray(res) ? res : [];
     },
     enabled: !!safeWorkerId,
-    staleTime: 300_000,
+    ...sectionQueryOptions,
   });
 
   return {
     services: query.data || [],
     isLoading: query.isLoading,
+    isSuccess: query.isSuccess,
     isError: query.isError,
     error: query.error,
     refetch: query.refetch,
@@ -60,7 +59,7 @@ export const useWorkerServiceOfferings = (workerId?: string | null) => {
 };
 
 const fetchWorkerProfile = async (safeWorkerId: string): Promise<WorkerPublicProfile> => {
-  if (!safeWorkerId) throw new Error('Worker profile not found');
+  if (!safeWorkerId) throw new Error('Missing worker id');
   try {
     const result = await workerApi.getWorkerProfile(safeWorkerId);
     if (result) {
@@ -68,11 +67,16 @@ const fetchWorkerProfile = async (safeWorkerId: string): Promise<WorkerPublicPro
       return result;
     }
   } catch (err) {
-    const cached = localStorage.getCachedWorkerProfile<WorkerPublicProfile>(safeWorkerId);
-    if (cached?.data) return cached.data;
+    // A saved copy keeps the profile on screen through a timeout or outage, but never hides a
+    // confirmed "this worker no longer exists" from the server.
+    if (classifyProfileLoadError(err) !== 'NOT_FOUND') {
+      const cached = localStorage.getCachedWorkerProfile<WorkerPublicProfile>(safeWorkerId);
+      if (cached?.data) return cached.data;
+    }
     throw err;
   }
-  throw new Error('Worker profile not found');
+  // 200 with no usable body: a server problem, not a missing worker.
+  throw Object.assign(new Error('Empty worker profile response'), { status: 502, category: 'SERVER_ERROR' });
 };
 
 /**
@@ -105,30 +109,36 @@ export const useWorkerProfile = (workerId?: string | null) => {
     },
     enabled: !!safeWorkerId,
     staleTime: 5 * 60 * 1000,
+    retry: shouldRetryProfileLoad,
+    retryDelay: profileRetryDelay,
   });
 
+  // All three requests start together; none waits for another.
   const skillsQuery = useWorkerSkills(safeWorkerId);
   const servicesQuery = useWorkerServiceOfferings(safeWorkerId);
 
-  // Fall back to profileQuery's serviceOfferings if sub-query services is empty
-  const services =
-    servicesQuery.services && servicesQuery.services.length > 0
-      ? servicesQuery.services
-      : profileQuery.data?.serviceOfferings && profileQuery.data.serviceOfferings.length > 0
-      ? profileQuery.data.serviceOfferings
-      : [];
+  // Services: the dedicated list, else the offerings embedded in the profile payload.
+  const embedded = profileQuery.data?.serviceOfferings ?? [];
+  const services = servicesQuery.services.length > 0 ? servicesQuery.services : embedded;
+  const servicesSettledEmpty = servicesQuery.isSuccess && servicesQuery.services.length === 0 && embedded.length === 0;
 
   return {
     worker: profileQuery.data,
     dataUpdatedAt: profileQuery.dataUpdatedAt,
     skills: skillsQuery.skills.length > 0 ? skillsQuery.skills : (profileQuery.data?.skills || []),
     services,
-    // True only while nothing can be shown yet (no sub-query result and no profile fallback),
-    // so the Services section can hold its space with a skeleton instead of popping in.
+    // Skeleton until the services request has an answer (and nothing else can be shown yet).
     isServicesLoading: servicesQuery.isLoading && services.length === 0,
+    // The services request failed after its retries and there is nothing to fall back to.
+    isServicesError: servicesQuery.isError && services.length === 0,
+    /** A successful, genuinely empty list ("No services listed yet"), never a loading or failed one. */
+    isServicesEmpty: servicesSettledEmpty,
+    retryServices: () => servicesQuery.refetch(),
     isLoading: profileQuery.isLoading,
     isError: profileQuery.isError,
     error: profileQuery.error,
+    /** Why the profile failed; only 'NOT_FOUND' means the worker really does not exist. */
+    failure: profileQuery.isError ? classifyProfileLoadError(profileQuery.error) : null,
     refetch: () => {
       profileQuery.refetch();
       skillsQuery.refetch();

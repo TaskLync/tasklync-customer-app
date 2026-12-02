@@ -22,7 +22,7 @@ export const PaymentMethodRow: React.FC<PaymentMethodRowProps> = ({
   paymentMethod,
   paidAt,
 }) => {
-  const { colors, palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const formattedPaidTime = React.useMemo(() => {
     if (!paidAt) return 'Payment Settled';
@@ -44,12 +44,12 @@ export const PaymentMethodRow: React.FC<PaymentMethodRowProps> = ({
 
   const renderIcon = () => {
     if (paymentMethod.type === 'card') {
-      return <CreditCardIcon size={20} color={colors.primaryDark} />;
+      return <CreditCardIcon size={20} color={colors.iconPrimary} />;
     }
     if (paymentMethod.type === 'wallet') {
-      return <WalletIcon size={20} color={palette.infoDark} />;
+      return <WalletIcon size={20} color={colors.iconPrimary} />;
     }
-    return <CashIcon size={20} color={colors.primaryDark} />;
+    return <CashIcon size={20} color={colors.iconPrimary} />;
   };
 
   const getLabel = () => {

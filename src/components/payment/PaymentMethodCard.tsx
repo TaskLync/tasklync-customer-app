@@ -82,7 +82,7 @@ export const PaymentMethodCard: React.FC<PaymentMethodCardProps> = ({
       <View style={styles.iconContainer}>
         {type === 'cash' ? (
           <View style={styles.cashIconTile}>
-            <CashIcon size={20} color={colors.textSecondary} strokeWidth={1.8} />
+            <CashIcon size={20} color={colors.iconSecondary} strokeWidth={1.8} />
           </View>
         ) : (
           <CardBrandIcon brand={brand} size="md" />

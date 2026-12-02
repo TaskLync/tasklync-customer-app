@@ -9,7 +9,7 @@ import {
   ShieldAlertIcon,
 } from '../ui/Icon/icons';
 import { DisputeDetails, DisputeStatus } from '../../types/booking.types';
-import { fontFamily, fontSize, radius, spacing } from '../../design';
+import { fontFamily, fontSize, layout, radius, spacing } from '../../design';
 import { DISPUTE_REASONS } from './DisputeReasonRadioGroup';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
@@ -98,7 +98,6 @@ export const BookingDisputeCard: React.FC<BookingDisputeCardProps> = ({
       badgeLabel: 'Submitted',
       badgeBg: palette.blue50,
       badgeText: palette.blue700,
-      badgeDot: colors.info,
       cardBorder: palette.blue100,
       icon: <ClockIcon size={16} color={colors.textInfo} strokeWidth={2.2} />,
       statusNote: 'Our Trust & Safety team is reviewing your report. Typical turnaround is within 24 hours.',
@@ -108,7 +107,6 @@ export const BookingDisputeCard: React.FC<BookingDisputeCardProps> = ({
       badgeLabel: 'Under review',
       badgeBg: colors.warningLight,
       badgeText: palette.amber700,
-      badgeDot: colors.warning,
       cardBorder: palette.amber200,
       icon: <ShieldAlertIcon size={16} color={colors.warningMedium} strokeWidth={2.2} />,
       statusNote: 'Our dispute specialists are actively investigating this case and reviewing evidence.',
@@ -118,7 +116,6 @@ export const BookingDisputeCard: React.FC<BookingDisputeCardProps> = ({
       badgeLabel: 'Resolved',
       badgeBg: colors.primaryLight,
       badgeText: colors.primaryDarker,
-      badgeDot: colors.primaryDark,
       cardBorder: palette.emerald200,
       icon: <CheckCircleIcon size={16} color={colors.primaryDark} strokeWidth={2.2} />,
       statusNote: 'This dispute has been resolved in your favor.',
@@ -128,9 +125,8 @@ export const BookingDisputeCard: React.FC<BookingDisputeCardProps> = ({
       badgeLabel: 'Closed',
       badgeBg: colors.canvasGray,
       badgeText: colors.textSecondary,
-      badgeDot: colors.textMuted,
       cardBorder: colors.border,
-      icon: <AlertCircleIcon size={16} color={colors.textSecondary} strokeWidth={2.2} />,
+      icon: <AlertCircleIcon size={16} color={colors.iconSecondary} strokeWidth={2.2} />,
       statusNote: 'This dispute review has concluded.',
     },
   }[stateKind];
@@ -144,7 +140,6 @@ export const BookingDisputeCard: React.FC<BookingDisputeCardProps> = ({
       {/* Top Header Row: Status Badge & Case Reference */}
       <View style={styles.topRow}>
         <View style={[styles.badge, { backgroundColor: stateConfig.badgeBg }]}>
-          <View style={[styles.badgeDot, { backgroundColor: stateConfig.badgeDot }]} />
           <Text style={[styles.badgeText, { color: stateConfig.badgeText }]}>
             {stateConfig.badgeLabel}
           </Text>
@@ -216,13 +211,13 @@ export const BookingDisputeCard: React.FC<BookingDisputeCardProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Contact TaskLync customer support regarding this dispute"
           >
-            <ChatIcon size={14} color={colors.textPrimary} style={{ marginRight: 6 }} />
+            <ChatIcon size={14} color={colors.iconPrimary} />
             <Text style={styles.actionBtnText}>
               {stateKind === 'RESOLVED' || stateKind === 'CLOSED'
                 ? 'Need Help? Contact Support'
                 : 'Chat with Dispute Support'}
             </Text>
-            <ChevronRightIcon size={14} color={colors.textMuted} />
+            <ChevronRightIcon size={14} color={colors.iconSecondary} />
           </TouchableOpacity>
         </View>
       )}
@@ -249,12 +244,6 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: 3,
     borderRadius: radius.pill,
-  },
-  badgeDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginRight: 6,
   },
   badgeText: {
     fontFamily: fontFamily.jakarta.semiBold,
@@ -377,6 +366,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: layout.iconGap,
     paddingVertical: 4,
   },
   actionBtnText: {

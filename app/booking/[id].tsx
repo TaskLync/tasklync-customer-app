@@ -21,6 +21,7 @@ import { Image as ExpoImage } from 'expo-image';
 
 import { useBookingDetails } from '../../src/hooks/useBookingDetails';
 import { useBookingTrack } from '../../src/hooks/useBookingTrack';
+import { formatWorkerDistance } from '../../src/utils/trackPolling';
 import { useWorkerProfile } from '../../src/hooks/useWorkerProfile';
 import { useCategories } from '../../src/hooks/useCategories';
 import { useCartStore } from '../../src/store/cart.store';
@@ -46,7 +47,9 @@ import { DiscountSummaryRow } from '../../src/components/offers/DiscountSummaryR
 import { bookingItemDiscount, buildPriceSummaryRows, getBookingSavings } from '../../src/utils/offers';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme/useAppTheme';
 import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
+import { layout } from '../../src/design/spacing';
 import { showAlert } from '../../src/components/feedback/AppAlert';
+import { toDialableNumber } from '../../src/utils/phoneDial';
 import { AppDialog } from '../../src/components/feedback/AppDialog';
 const WORKER_AVATAR_SIZE = 48;
 
@@ -67,7 +70,8 @@ export default function BookingDetailsScreen() {
 
   // Data fetching
   const { booking, isLoading, isRefetching, error, refetch } = useBookingDetails(id);
-  const { trackData } = useBookingTrack(id, Boolean(booking));
+  // Live worker position only while the worker is on the way (ACCEPTED); stops on arrival/start.
+  const { trackData, error: trackError } = useBookingTrack(id, booking?.status === 'ACCEPTED');
 
   // Mutations
   const { confirmCompletion, isLoading: isConfirming } = useConfirmCompletion();
@@ -83,6 +87,8 @@ export default function BookingDetailsScreen() {
   const [disputeReason, setDisputeReason] = useState('');
   const [evidenceUrl, setEvidenceUrl] = useState('');
   const confirmInFlight = useRef(false);
+  // Blocks rapid repeat taps on the call button (time until which taps are ignored).
+  const callLock = useRef(0);
   const [copied, setCopied] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [reassignedAlert, setReassignedAlert] = useState<{
@@ -152,7 +158,7 @@ export default function BookingDetailsScreen() {
               onPress={() => router.back()}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <ArrowLeftIcon size={20} color={colors.textPrimary} />
+              <ArrowLeftIcon size={20} color={colors.iconPrimary} />
             </TouchableOpacity>
             <Text style={styles.headerTitle}>Booking Details</Text>
             <View style={{ width: 40 }} />
@@ -397,25 +403,28 @@ export default function BookingDetailsScreen() {
     }
   };
 
-  // Call worker
+  // Call: opens the phone's dialer with the number filled in; the customer presses call themselves.
+  // An agency booking dials the technician it dispatched, otherwise the booked worker. Never the chat.
   const handleCall = () => {
-    const phone = displayPhone || trackData?.worker_phone || booking?.worker_phone;
-    if (phone) {
-      Linking.openURL(`tel:${phone}`).catch(() => {
-        showAlert("Couldn't start the call", "This device can't open the phone dialer.");
-      });
-    } else {
-      router.push({
-        pathname: `/booking/${booking.id}/chat`,
-        params: {
-          workerName: displayWorkerName || booking?.worker_name || 'Service Worker',
-          workerAvatar: displayWorkerAvatar || booking?.worker_avatar_url,
-          workerPhone: phone,
-          categoryName: displayCategory,
-          workerId: effectiveWorkerId || booking?.worker_id,
-        },
-      } as any);
+    const now = Date.now();
+    if (now < callLock.current) return; // ignore rapid repeat taps
+    callLock.current = now + 1500;
+
+    const raw = (isCompanyBooking && assignedTechnicianPhone) || displayPhone || trackData?.worker_phone || booking?.worker_phone;
+    const number = toDialableNumber(raw);
+    if (!number) {
+      const expected = booking.status === 'ACCEPTED' || booking.status === 'IN_PROGRESS';
+      showAlert(
+        'Phone number not available',
+        expected
+          ? "We don't have a phone number for this worker. You can send them a message in chat."
+          : 'You can call the worker after they accept your booking.',
+      );
+      return;
     }
+    Linking.openURL(`tel:${number}`).catch(() => {
+      showAlert("Couldn't open the dialer", `This device can't make calls. The number is ${number}.`);
+    });
   };
 
   // Open Maps
@@ -444,28 +453,24 @@ export default function BookingDetailsScreen() {
           label: isCompanyBooking ? 'Pending Confirmation' : 'Pending',
           bg: colors.warningLight,
           text: colors.warningMedium,
-          dot: colors.warning,
         };
       case 'ACCEPTED':
         return {
           label: isCompanyBooking ? 'Agency Confirmed' : 'Confirmed',
           bg: colors.primaryBorderSubtle,
           text: colors.textGreen,
-          dot: colors.primaryDark,
         };
       case 'IN_PROGRESS':
         return {
           label: 'Service in progress',
           bg: colors.infoLight,
           text: colors.textInfo,
-          dot: colors.info,
         };
       case 'COMPLETED_BY_WORKER':
         return {
           label: 'Action required',
           bg: colors.warningLight,
           text: colors.textWarningMedium,
-          dot: colors.warning,
         };
       case 'COMPLETED':
       case 'AUTO_COMPLETED':
@@ -474,35 +479,30 @@ export default function BookingDetailsScreen() {
           label: 'Completed',
           bg: colors.primaryBorderSubtle,
           text: colors.textGreen,
-          dot: colors.primaryDark,
         };
       case 'CANCELLED':
         return {
           label: 'Cancelled',
           bg: colors.dangerLight,
           text: colors.dangerMedium,
-          dot: colors.danger,
         };
       case 'REJECTED':
         return {
           label: 'Declined',
           bg: colors.dangerLight,
           text: colors.dangerMedium,
-          dot: colors.danger,
         };
       case 'DISPUTED':
         return {
           label: 'Under review',
           bg: colors.dangerLight,
           text: palette.red700,
-          dot: colors.dangerMedium,
         };
       default:
         return {
           label: 'Status updated',
           bg: colors.borderLight,
           text: colors.textSecondary,
-          dot: palette.gray500,
         };
     }
   };
@@ -582,7 +582,7 @@ export default function BookingDetailsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={20} color={colors.textPrimary} />
+          <ArrowLeftIcon size={20} color={colors.iconPrimary} />
         </TouchableOpacity>
 
         <View style={styles.headerTitleWrap}>
@@ -602,7 +602,7 @@ export default function BookingDetailsScreen() {
             ) : (
               <View style={styles.idRow}>
                 <Text style={styles.idText}>#{booking.id.slice(0, 8).toUpperCase()}</Text>
-                <CopyIcon size={10} color={colors.textSecondary} style={{ marginLeft: 3 }} />
+                <CopyIcon size={10} color={colors.iconSecondary} />
               </View>
             )}
           </TouchableOpacity>
@@ -619,7 +619,7 @@ export default function BookingDetailsScreen() {
           {isRefetching ? (
             <ActivityIndicator size="small" color={colors.primaryDark} />
           ) : (
-            <RefreshIcon size={18} color={colors.textSecondary} />
+            <RefreshIcon size={18} color={colors.iconSecondary} />
           )}
         </TouchableOpacity>
       </View>
@@ -648,13 +648,21 @@ export default function BookingDetailsScreen() {
           {/* 2. Booking Status & Progress: one card, status first, tracker beneath */}
           <View style={styles.statusCard}>
             <View style={[styles.statusBadge, { backgroundColor: statusBadge.bg }]}>
-              <View style={[styles.statusDot, { backgroundColor: statusBadge.dot }]} />
               <Text style={[styles.statusBadgeText, { color: statusBadge.text }]}>
                 {statusBadge.label}
               </Text>
             </View>
             <Text style={styles.statusTitle}>{statusInfo.title}</Text>
             <Text style={styles.statusSubtitle}>{statusInfo.subtitle}</Text>
+
+            {/* Worker on the way: distance / ETA from the server, or an honest "unavailable" */}
+            {currentStatus === 'ACCEPTED' && (trackData || trackError) ? (
+              <Text style={styles.statusSubtitle} accessibilityLiveRegion="polite">
+                {trackData?.distance_to_site_m !== undefined
+                  ? `Your worker is about ${formatWorkerDistance(trackData.distance_to_site_m)} away${trackData.eta_minutes !== undefined ? ` · about ${trackData.eta_minutes} min (estimate)` : ''}`
+                  : 'Live location is not available right now.'}
+              </Text>
+            ) : null}
 
             {/* Countdown timer if pending with expiration */}
             {currentStatus === 'PENDING' && booking.expires_at && (
@@ -862,7 +870,7 @@ export default function BookingDetailsScreen() {
                       accessibilityRole="button"
                       accessibilityLabel="Chat with worker"
                     >
-                      <ChatIcon size={18} color={colors.textPrimary} strokeWidth={1.9} />
+                      <ChatIcon size={18} color={colors.iconPrimary} strokeWidth={1.9} />
                     </Pressable>
 
                     <Pressable
@@ -872,13 +880,13 @@ export default function BookingDetailsScreen() {
                       accessibilityRole="button"
                       accessibilityLabel="Call worker"
                     >
-                      <PhoneIcon size={18} color={colors.primaryDark} strokeWidth={1.9} />
+                      <PhoneIcon size={18} color={colors.iconPrimary} strokeWidth={1.9} />
                     </Pressable>
                   </View>
                 </View>
               ) : (
                 <View style={styles.unassignedBox}>
-                  <ClockIcon size={16} color={colors.textSecondary} />
+                  <ClockIcon size={16} color={colors.iconSecondary} />
                   <Text style={styles.unassignedText}>
                     Matching a verified worker nearby...
                   </Text>
@@ -900,14 +908,14 @@ export default function BookingDetailsScreen() {
                   accessibilityLabel="View location on Google Maps"
                 >
                   <Text style={styles.mapLinkText}>View on map</Text>
-                  <ExternalLinkIcon size={12} color={colors.textSecondary} strokeWidth={2} />
+                  <ExternalLinkIcon size={12} color={colors.iconSecondary} strokeWidth={2} />
                 </Pressable>
               )}
             </View>
 
             <View style={styles.locationRow}>
               <View style={styles.locationIconWrap}>
-                <LocationIcon size={16} color={colors.textSecondary} strokeWidth={1.9} />
+                <LocationIcon size={16} color={colors.iconSecondary} strokeWidth={1.9} />
               </View>
               <Text style={styles.addressText} numberOfLines={4}>
                 {booking.address_text || 'Address on record'}
@@ -970,7 +978,7 @@ export default function BookingDetailsScreen() {
 
             <View style={styles.codRow}>
               <View style={styles.codIconWrap}>
-                <CashIcon size={17} color={colors.textSecondary} strokeWidth={1.9} />
+                <CashIcon size={17} color={colors.iconSecondary} strokeWidth={1.9} />
               </View>
               <View style={styles.codTextCol}>
                 <Text style={styles.codTitle}>Cash on Delivery</Text>
@@ -1059,7 +1067,7 @@ export default function BookingDetailsScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="View Receipt"
                 >
-                  <DocumentIcon size={16} color={colors.pureWhite} style={{ marginRight: 6 }} />
+                  <DocumentIcon size={16} color={colors.pureWhite} />
                   <Text style={styles.primaryBtnText}>View receipt</Text>
                 </TouchableOpacity>
 
@@ -1069,7 +1077,7 @@ export default function BookingDetailsScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Rate Service"
                 >
-                  <StarIcon size={16} color={colors.textPrimary} style={{ marginRight: 6 }} />
+                  <StarIcon size={16} color={colors.iconPrimary} />
                   <Text style={styles.outlineBtnText}>Rate service</Text>
                 </TouchableOpacity>
               </View>
@@ -1191,6 +1199,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   idRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: layout.iconGapMicro,
   },
   idText: {
     fontFamily: 'Inter-Medium',
@@ -1201,7 +1210,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   copiedRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: layout.iconGapMicro,
   },
   idTextCopied: {
     fontFamily: 'PlusJakartaSans-SemiBold',
@@ -1259,11 +1268,6 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     borderRadius: 100,
     gap: 6,
     marginBottom: 10,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
   },
   statusBadgeText: {
     fontFamily: 'PlusJakartaSans-SemiBold',
@@ -1520,7 +1524,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   mapLink: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: layout.iconGapCompact,
     paddingHorizontal: 8,
     paddingVertical: 4,
     marginVertical: -4,
@@ -1678,6 +1682,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: layout.iconGap,
+    paddingHorizontal: 12,
     backgroundColor: colors.buttonPrimary,
     height: 48,
     borderRadius: 12,
@@ -1692,6 +1698,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: layout.iconGap,
+    paddingHorizontal: 12,
     backgroundColor: colors.cardRaised,
     borderWidth: 1,
     borderColor: colors.border,

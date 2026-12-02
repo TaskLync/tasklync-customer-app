@@ -94,7 +94,14 @@ describe('OTP neutral tokens: WCAG contrast in light and dark', () => {
       assert.ok(ratio(c.primaryDark, c.bgCard) >= 3); // "Resend code" link (semibold)
     });
     test(`${name}: icon on its tile meets the 3:1 graphics minimum`, () => {
-      assert.ok(ratio(c.iconSubtle, c.fieldSurface) >= 3);
+      assert.ok(ratio(c.iconPrimary, c.fieldSurface) >= 3);
+    });
+    test(`${name}: global icon tokens meet the 3:1 graphics minimum on cards and icon tiles`, () => {
+      for (const [label, fg] of [['iconPrimary', c.iconPrimary], ['iconSecondary', c.iconSecondary]] as const) {
+        for (const [bgLabel, bg] of [['bgCard', c.bgCard], ['iconSurface', c.iconSurface]] as const) {
+          assert.ok(ratio(fg, bg) >= 3, `${label} on ${bgLabel}: ${ratio(fg, bg).toFixed(2)}`);
+        }
+      }
     });
   }
 });

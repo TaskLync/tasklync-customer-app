@@ -9,7 +9,7 @@ import {
 import { AlertCircleIcon, CheckIcon, CloseIcon, ShieldAlertIcon } from '../ui/Icon/icons';
 import { BottomSheet, BottomSheetScrollView } from '../layout/BottomSheet';
 import { BlockReason, BlockReasonOption } from '../../types/moderation.types';
-import { fontFamily, fontSize, radius, spacing, shadows } from '../../design';
+import { fontFamily, fontSize, radius, spacing, shadows, layout } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 export interface BlockWorkerSheetProps {
@@ -81,7 +81,7 @@ export const BlockWorkerSheet: React.FC<BlockWorkerSheetProps> = ({
             accessibilityLabel="Close sheet"
             disabled={isLoading}
           >
-            <CloseIcon size={20} color={colors.textSecondary} />
+            <CloseIcon size={20} color={colors.iconSecondary} />
           </TouchableOpacity>
         </View>
 
@@ -203,7 +203,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     flex: 1,
   },
   shieldIcon: {
-    marginRight: spacing.xs + 2,
+    marginRight: layout.iconGap,
   },
   headerTitle: {
     fontFamily: fontFamily.poppins.semiBold,
@@ -239,7 +239,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     marginBottom: spacing.md,
   },
   warningIcon: {
-    marginRight: spacing.xs + 2,
+    marginRight: layout.iconGap,
     marginTop: 1,
     flexShrink: 0,
   },

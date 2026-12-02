@@ -72,11 +72,9 @@ export const AddressLabelChips: React.FC<AddressLabelChipsProps> = ({
             >
               <Icon
                 size={16}
-                color={
-                  isSelected
+                color={isSelected
                     ? (colors.primaryDark)
-                    : (palette.gray500)
-                }
+                    : (colors.iconSecondary)}
                 strokeWidth={2.2}
               />
               <Text

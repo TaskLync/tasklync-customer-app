@@ -8,16 +8,57 @@ import { WorkerCardHorizontal } from '../worker/WorkerCardHorizontal';
 import { SkeletonWorkerCardHorizontal } from '../ui/Skeleton/SkeletonWorkerCardHorizontal';
 import { EmptyState } from '../feedback/EmptyState';
 import { useNearbyWorkers } from '../../hooks/useNearbyWorkers';
+import { useLocationAvailability } from '../../hooks/useLocationAvailability';
+import { isLocationPending, type LocationAvailability } from '../../utils/locationAvailability';
 import { WorkerNearby } from '../../types/worker.types';
 import { pushOnce } from '../../utils/navigationGuard';
 import { useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 const CARD_GAP = 14;
 
+type LocationGuidance = Exclude<LocationAvailability, 'ready' | 'checking' | 'locating'>;
+
+const LOCATION_GUIDANCE: Record<
+  LocationGuidance,
+  { type: 'no-workers' | 'server-error'; title: string; description: string; actionLabel: string }
+> = {
+  'permission-needed': {
+    type: 'no-workers',
+    title: 'See workers near you',
+    description: 'Allow location access to find workers in your area, or browse all workers.',
+    actionLabel: 'Allow location',
+  },
+  'permission-blocked': {
+    type: 'no-workers',
+    title: 'Location access is off',
+    description: 'Allow location for Tasklync in Settings to see workers near you.',
+    actionLabel: 'Open Settings',
+  },
+  'services-off': {
+    type: 'no-workers',
+    title: 'Turn on location',
+    description: "Your device's location is switched off. Turn it on to see workers near you.",
+    actionLabel: 'Turn on location',
+  },
+  unavailable: {
+    type: 'server-error',
+    title: "Couldn't find your location",
+    description: 'Your GPS signal may be weak. Try again, or pick an address from the top of the screen.',
+    actionLabel: 'Try again',
+  },
+};
+
 export const NearbyWorkersList = () => {
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
-  const { workers, isLoading, error, refetch } = useNearbyWorkers();
+  const { workers, isLoading: isQueryLoading, error, refetch } = useNearbyWorkers();
+  // Without a position the nearby query has not run yet. The shared availability state says why:
+  // still checking/locating → skeleton; otherwise exactly one guidance message. Permission guidance
+  // only ever appears when the OS really reports no permission (never for a timeout or GPS off).
+  const { availability, requestPermission, openSettings, enableServices, retry } = useLocationAvailability();
+  const locationGuidance: LocationGuidance | null =
+    availability === 'ready' || availability === 'checking' || availability === 'locating' ? null : availability;
+  const isLoading = isQueryLoading || isLocationPending(availability);
   const { width: windowWidth } = useWindowDimensions();
 
   // Reduced card width (~72% of screen width) for a sleek, compact card profile
@@ -81,7 +122,16 @@ export const NearbyWorkersList = () => {
       </View>
 
       {/* ── Content Area ── */}
-      {error && displayWorkers.length === 0 ? (
+      {locationGuidance ? (
+        <View style={styles.emptyContainer}>
+          <EmptyState compact {...LOCATION_GUIDANCE[locationGuidance]} onAction={() => {
+            if (locationGuidance === 'permission-needed') void requestPermission();
+            else if (locationGuidance === 'permission-blocked') openSettings();
+            else if (locationGuidance === 'services-off') void enableServices();
+            else retry();
+          }} />
+        </View>
+      ) : error && displayWorkers.length === 0 ? (
         <View style={styles.emptyContainer}>
           <EmptyState
             type="server-error"

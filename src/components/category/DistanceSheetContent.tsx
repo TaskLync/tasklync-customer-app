@@ -68,7 +68,7 @@ export const DistanceSheetContent: React.FC<DistanceSheetContentProps> = ({
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTitleRow}>
-          <LocationIcon size={20} color={colors.primary} />
+          <LocationIcon size={20} color={colors.iconPrimary} />
           <Text style={styles.headerTitle}>Distance & Coverage</Text>
         </View>
         <Pressable onPress={handleResetToDefault} hitSlop={12}>
@@ -127,7 +127,7 @@ export const DistanceSheetContent: React.FC<DistanceSheetContentProps> = ({
         accessibilityRole="checkbox"
         accessibilityState={{ checked: sortByNearest }}
       >
-        <NavigationIcon size={18} color={sortByNearest ? colors.primary : colors.textMuted} />
+        <NavigationIcon size={18} color={sortByNearest ? colors.iconActive : colors.iconSecondary} />
         <Text style={styles.sortToggleText}>Show closest workers first</Text>
         <View style={[styles.checkboxCircle, sortByNearest && styles.checkboxCircleSelected]}>
           {sortByNearest && <CheckIcon size={12} color="#FFFFFF" strokeWidth={3} />}

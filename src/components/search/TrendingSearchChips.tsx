@@ -23,7 +23,7 @@ export const TrendingSearchChips: React.FC<TrendingSearchChipsProps> = ({
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
-        <TrendingUpIcon size={16} color={colors.primary} />
+        <TrendingUpIcon size={16} color={colors.iconSecondary} />
         <Text style={styles.title}>{title}</Text>
       </View>
 

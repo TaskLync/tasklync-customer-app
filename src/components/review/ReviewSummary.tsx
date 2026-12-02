@@ -5,6 +5,7 @@ import { ReviewStarRow } from './ReviewStarRow';
 import { fontFamily as fonts } from '../../design/typography';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
+import { layout } from '@design/spacing';
 interface ReviewSummaryProps {
   summary?: ReviewSummaryData | WorkerRatingSummary | undefined;
   onViewAll?: () => void;
@@ -147,7 +148,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   seeAllBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: layout.iconGapCompact,
     paddingVertical: 6,
     paddingLeft: 8,
   },

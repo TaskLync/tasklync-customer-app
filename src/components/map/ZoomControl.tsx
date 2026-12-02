@@ -35,7 +35,7 @@ export const ZoomControl: FC<ZoomControlProps> = ({
         accessibilityLabel="Zoom map in"
         accessibilityRole="button"
       >
-        <PlusIcon size={20} color={colors.textPrimary} />
+        <PlusIcon size={20} color={colors.iconPrimary} />
       </Pressable>
 
       <View style={styles.divider} />
@@ -51,7 +51,7 @@ export const ZoomControl: FC<ZoomControlProps> = ({
         accessibilityLabel="Zoom map out"
         accessibilityRole="button"
       >
-        <MinusIcon size={20} color={colors.textPrimary} />
+        <MinusIcon size={20} color={colors.iconPrimary} />
       </Pressable>
     </View>
   );

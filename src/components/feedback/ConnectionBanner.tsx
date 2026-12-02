@@ -107,12 +107,6 @@ export const ConnectionBanner: React.FC = () => {
           isBackOnline ? styles.pillBackOnline : styles.pillReconnecting,
         ]}
       >
-        <View
-          style={[
-            styles.dot,
-            isBackOnline ? styles.dotBackOnline : styles.dotReconnecting,
-          ]}
-        />
         <Text
           style={[
             styles.text,
@@ -156,18 +150,6 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     backgroundColor: colors.primaryBorderSubtle,
     borderColor: colors.primaryBorder,
     borderWidth: 1,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginRight: 8,
-  },
-  dotReconnecting: {
-    backgroundColor: colors.warningMedium,
-  },
-  dotBackOnline: {
-    backgroundColor: colors.primaryDark,
   },
   text: {
     fontFamily: 'PlusJakartaSans-Medium',

@@ -83,7 +83,7 @@ export default function BookingHistoryScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={22} color={colors.textPrimary} />
+          <ArrowLeftIcon size={22} color={colors.iconPrimary} />
         </TouchableOpacity>
 
         <Text style={styles.headerTitle} maxFontSizeMultiplier={1.3}>

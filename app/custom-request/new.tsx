@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Modal,
   Pressable,
@@ -22,8 +23,8 @@ import {
   CalendarIcon,
   CameraIcon,
   CheckIcon,
-  ChevronLeftIcon,
   ChevronRightIcon,
+  ClockIcon,
   CloseIcon,
   CloudUploadIcon,
   ImageIcon,
@@ -34,7 +35,7 @@ import {
   VideoIcon,
 } from '../../src/components/ui/Icon/icons';
 
-import { fontFamily } from '../../src/design';
+import { fontFamily, layout } from '../../src/design';
 import { WorkerAvatar } from '../../src/components/worker/WorkerAvatar';
 import { WorkerProfileLink } from '../../src/components/worker/WorkerProfileLink';
 import { SkeletonCircle, SkeletonGroup, SkeletonText } from '../../src/components/ui/Skeleton';
@@ -48,7 +49,15 @@ import { useCustomRequestMediaUpload } from '../../src/hooks/custom-requests/use
 import { useCreateCustomRequest } from '../../src/hooks/custom-requests/useCreateCustomRequest';
 import { resolveBookingLocation } from '../../src/utils/activeAddress';
 import { CreateCustomRequestDto, CustomServiceRequestMediaInput } from '../../src/types/customRequest.types';
-import { normalizeDateToYYYYMMDD } from '../../src/utils/timezone';
+import { QuoteDateSheet } from '../../src/components/customRequest/QuoteDateSheet';
+import { QuoteTimeSheet } from '../../src/components/customRequest/QuoteTimeSheet';
+import {
+  formatPreferredTime,
+  formatQuoteDate,
+  isTimeInPast,
+  validateQuoteSchedule,
+  type PreferredTime,
+} from '../../src/utils/quoteSchedule';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme/useAppTheme';
 import { showAlert } from '../../src/components/feedback/AppAlert';
 const PRO_AVATAR_SIZE = 52;
@@ -64,34 +73,8 @@ interface NormalizedAddress {
   is_default?: boolean;
 }
 
-const TIME_SLOT_OPTIONS = [
-  'Morning · 9–12',
-  'Afternoon · 12–3',
-  'Evening · 3–6',
-  'Any time',
-] as const;
-
-type TimeSlotOption = (typeof TIME_SLOT_OPTIONS)[number];
-
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-const WEEKDAY_NAMES = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-
 export default function NewCustomRequestScreen() {
-  const { palette } = useAppTheme();
+  const { colors, palette } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -111,20 +94,61 @@ export default function NewCustomRequestScreen() {
   const [description, setDescription] = useState('');
   const [focusedField, setFocusedField] = useState<'title' | 'description' | null>(null);
 
+  // ── Keyboard: keep "Describe the issue" above the keyboard ───────────────────────
+  // Root cause of the field being hidden: Expo SDK 57 runs Android edge-to-edge, where the window is
+  // NOT resized for the keyboard (adjustResize has no effect), and this screen's KeyboardAvoidingView
+  // had behavior=undefined on Android, so nothing moved; the absolutely positioned bottom bar also
+  // covered the lowest part of the form. Now one KeyboardAvoidingView (behavior 'padding' on both
+  // platforms) shrinks the form + bottom bar, and the ScrollView reveals the description field from
+  // layout events only (focus, viewport resize, field growth): no timers, no fixed keyboard heights.
+  const step1ScrollRef = useRef<ScrollView>(null);
+  const scrollY = useRef(0);
+  const viewportH = useRef(0);
+  const descriptionFrame = useRef({ y: 0, height: 0 });
+  const descriptionFocused = useRef(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const show = Keyboard.addListener(showEvt, () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener(hideEvt, () => setKeyboardVisible(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  /**
+   * Smallest scroll that shows the whole description field (label + box + a little air). When the field is
+   * taller than the visible area, its bottom wins: that is where the caret is while typing.
+   */
+  const revealDescription = useCallback(() => {
+    if (!descriptionFocused.current || viewportH.current <= 0) return;
+    const { y, height } = descriptionFrame.current;
+    const gap = 16;
+    const minY = y + height + gap - viewportH.current; // field bottom just above the visible bottom
+    const maxY = y - gap;                               // field top just below the visible top
+    const current = scrollY.current;
+    const target = minY > maxY ? minY : Math.min(Math.max(current, minY), maxY);
+    if (Math.abs(target - current) > 1) {
+      step1ScrollRef.current?.scrollTo({ y: Math.max(0, target), animated: true });
+    }
+  }, []);
+
   // Screen 2: Location & Availability state
   const [selectedAddress, setSelectedAddress] = useState<NormalizedAddress | null>(null);
-  const [preferredDateOption, setPreferredDateOption] = useState<'flexible' | 'today' | 'tomorrow' | 'custom'>('flexible');
-  const [customDate, setCustomDate] = useState<string | null>(null); // YYYY-MM-DD
-  const [preferredTimeSlot, setPreferredTimeSlot] = useState<TimeSlotOption>('Any time');
+  // Requested schedule (a request, not a reservation): Pakistan calendar date + exact start time.
+  const [preferredDate, setPreferredDate] = useState<string | null>(null); // YYYY-MM-DD
+  const [preferredTime, setPreferredTime] = useState<PreferredTime | null>(null);
 
   // Modals
   const [mediaPickerVisible, setMediaPickerVisible] = useState(false);
   const [addressPickerVisible, setAddressPickerVisible] = useState(false);
   const [datePickerVisible, setDatePickerVisible] = useState(false);
-
-  // Calendar month navigation
-  const [calendarYear, setCalendarYear] = useState(() => new Date().getFullYear());
-  const [calendarMonth, setCalendarMonth] = useState(() => new Date().getMonth());
+  const [timePickerVisible, setTimePickerVisible] = useState(false);
+  // Synchronous double-submit latch (isPending only flips on the next render).
+  const submitting = useRef(false);
 
   // Errors
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
@@ -203,34 +227,11 @@ export default function NewCustomRequestScreen() {
     }
   };
 
-  // Format custom date chip label (e.g. "Thu, 29 Oct")
-  const formattedCustomDateChip = useMemo(() => {
-    if (!customDate) return 'Choose date';
-    try {
-      const [y, m, d] = customDate.split('-').map(Number);
-      const date = new Date(y, m - 1, d);
-      const dayName = date.toLocaleDateString('en-US', { weekday: 'short' });
-      const monthName = date.toLocaleDateString('en-US', { month: 'short' });
-      return `${dayName}, ${d} ${monthName}`;
-    } catch {
-      return customDate;
-    }
-  }, [customDate]);
-
-  // Compute preferred date string YYYY-MM-DD
-  const computePreferredDate = (): string | undefined => {
-    const now = new Date();
-    if (preferredDateOption === 'today') {
-      return now.toISOString().split('T')[0];
-    }
-    if (preferredDateOption === 'tomorrow') {
-      const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-      return tomorrow.toISOString().split('T')[0];
-    }
-    if (preferredDateOption === 'custom' && customDate) {
-      return normalizeDateToYYYYMMDD(customDate) || customDate;
-    }
-    return undefined;
+  // A time chosen for today can be invalidated by a later date change: drop it instead of sending it.
+  const handleSelectDate = (date: string) => {
+    setPreferredDate(date);
+    setValidationErrors((e) => ({ ...e, date: '', time: '' }));
+    if (preferredTime && isTimeInPast(date, preferredTime)) setPreferredTime(null);
   };
 
   // Step 1 Validation
@@ -283,6 +284,10 @@ export default function NewCustomRequestScreen() {
       errors.address = SERVICE_UNAVAILABLE_MESSAGE;
     }
 
+    // Re-checked at submit: the screen may have been open while the chosen time went by.
+    const scheduleProblem = validateQuoteSchedule(preferredDate, preferredTime);
+    if (scheduleProblem) errors[scheduleProblem.field] = scheduleProblem.message;
+
     if (Object.keys(errors).length > 0 || !location.ok || !selectedAddress) {
       setValidationErrors(errors);
       return;
@@ -329,20 +334,21 @@ export default function NewCustomRequestScreen() {
       longitude: location.lng,
     };
 
-    const prefDate = computePreferredDate();
-    if (prefDate) {
-      payload.preferred_date = prefDate;
-    }
-
-    if (preferredTimeSlot !== 'Any time') {
-      payload.preferred_time_slot = preferredTimeSlot;
-    }
+    // Exactly what the customer saw: the calendar date string and "9:30 AM" (shown to the worker as-is).
+    if (preferredDate) payload.preferred_date = preferredDate;
+    if (preferredTime) payload.preferred_time_slot = formatPreferredTime(preferredTime);
 
     if (formattedMedia.length > 0) {
       payload.media = formattedMedia;
     }
 
-    createMutation.mutate(payload);
+    if (submitting.current || createMutation.isPending) return;
+    submitting.current = true;
+    createMutation.mutate(payload, {
+      onSettled: () => {
+        submitting.current = false;
+      },
+    });
   };
 
   // Check if ratings are meaningful (avoid "0.0 (0 reviews)")
@@ -350,93 +356,6 @@ export default function NewCustomRequestScreen() {
     worker && (worker.totalReviews ?? 0) > 0 && (worker.avgRating ?? 0) > 0
   );
 
-  // Calendar calculations
-  const calendarDays = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const firstDayIndex = new Date(calendarYear, calendarMonth, 1).getDay();
-    const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
-
-    const items: Array<{
-      dayNumber: number;
-      dateStr: string;
-      isPast: boolean;
-      isToday: boolean;
-      isSelected: boolean;
-    } | null> = [];
-
-    // Empty lead spaces
-    for (let i = 0; i < firstDayIndex; i++) {
-      items.push(null);
-    }
-
-    for (let d = 1; d <= daysInMonth; d++) {
-      const dateObj = new Date(calendarYear, calendarMonth, d);
-      dateObj.setHours(0, 0, 0, 0);
-
-      const m = String(calendarMonth + 1).padStart(2, '0');
-      const dayStr = String(d).padStart(2, '0');
-      const dateStr = `${calendarYear}-${m}-${dayStr}`;
-
-      const isPast = dateObj.getTime() < today.getTime();
-      const isToday = dateObj.getTime() === today.getTime();
-      const isSelected = customDate === dateStr;
-
-      items.push({
-        dayNumber: d,
-        dateStr,
-        isPast,
-        isToday,
-        isSelected,
-      });
-    }
-
-    return items;
-  }, [calendarYear, calendarMonth, customDate]);
-
-  const canGoPrevMonth = useMemo(() => {
-    const today = new Date();
-    return (
-      calendarYear > today.getFullYear() ||
-      (calendarYear === today.getFullYear() && calendarMonth > today.getMonth())
-    );
-  }, [calendarYear, calendarMonth]);
-
-  const canGoNextMonth = useMemo(() => {
-    const maxDate = new Date();
-    maxDate.setMonth(maxDate.getMonth() + 2); // Allow up to 2 months ahead
-    return (
-      calendarYear < maxDate.getFullYear() ||
-      (calendarYear === maxDate.getFullYear() && calendarMonth < maxDate.getMonth())
-    );
-  }, [calendarYear, calendarMonth]);
-
-  const handlePrevMonth = () => {
-    if (!canGoPrevMonth) return;
-    if (calendarMonth === 0) {
-      setCalendarMonth(11);
-      setCalendarYear((y) => y - 1);
-    } else {
-      setCalendarMonth((m) => m - 1);
-    }
-  };
-
-  const handleNextMonth = () => {
-    if (!canGoNextMonth) return;
-    if (calendarMonth === 11) {
-      setCalendarMonth(0);
-      setCalendarYear((y) => y + 1);
-    } else {
-      setCalendarMonth((m) => m + 1);
-    }
-  };
-
-  const handleSelectDay = (dateStr: string) => {
-    setCustomDate(dateStr);
-    setPreferredDateOption('custom');
-    setDatePickerVisible(false);
-  };
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
@@ -449,7 +368,7 @@ export default function NewCustomRequestScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={20} color={palette.gray900} strokeWidth={2.2} />
+          <ArrowLeftIcon size={20} color={colors.iconPrimary} strokeWidth={2.2} />
         </TouchableOpacity>
 
         <View style={styles.navCenter}>
@@ -471,22 +390,34 @@ export default function NewCustomRequestScreen() {
         </View>
       </View>
 
+      {/* Form + bottom bar only: the bottom sheets / modals below keep their own keyboard handling.
+          keyboardVerticalOffset stays 0: this view's frame.y is measured from the SafeAreaView, which
+          starts at the top of the window (top inset applied as padding), so it is already in screen terms. */}
       <KeyboardAvoidingView
         style={styles.keyboardContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
+        keyboardVerticalOffset={0}
       >
         {/* ========================================================================= */}
         {/* SCREEN 1: Describe Your Problem                                           */}
         {/* ========================================================================= */}
         {step === 1 && (
           <ScrollView
+            ref={step1ScrollRef}
             style={styles.scroll}
-            contentContainerStyle={[
-              styles.scrollContent,
-              { paddingBottom: insets.bottom + 90 },
-            ]}
+            contentContainerStyle={[styles.scrollContent, styles.scrollContentEnd]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            scrollEventThrottle={32}
+            onScroll={(e) => {
+              scrollY.current = e.nativeEvent.contentOffset.y;
+            }}
+            onLayout={(e) => {
+              // The visible height changes when the keyboard opens or closes: re-check the focused field.
+              viewportH.current = e.nativeEvent.layout.height;
+              revealDescription();
+            }}
           >
             {/* 2. Professional Summary (Compact horizontal row) */}
             {isWorkerLoading ? (
@@ -590,7 +521,15 @@ export default function NewCustomRequestScreen() {
             </View>
 
             {/* 4. Detailed Description */}
-            <View style={styles.fieldGroup}>
+            <View
+              style={styles.fieldGroup}
+              onLayout={(e) => {
+                // Also fires when the multiline box grows while typing: keep its bottom in view.
+                const { y, height } = e.nativeEvent.layout;
+                descriptionFrame.current = { y, height };
+                revealDescription();
+              }}
+            >
               <View style={styles.labelHeader}>
                 <Text style={styles.fieldLabel}>Describe the issue</Text>
                 {description.length > 200 && (
@@ -612,8 +551,18 @@ export default function NewCustomRequestScreen() {
                     setValidationErrors((prev) => ({ ...prev, description: '' }));
                   }
                 }}
-                onFocus={() => setFocusedField('description')}
-                onBlur={() => setFocusedField(null)}
+                onFocus={() => {
+                  descriptionFocused.current = true;
+                  setFocusedField('description');
+                  // Keyboard already open (e.g. coming from the title field): reveal now. Otherwise the
+                  // viewport resize that follows the keyboard triggers it via onLayout.
+                  revealDescription();
+                }}
+                onBlur={() => {
+                  descriptionFocused.current = false;
+                  setFocusedField(null);
+                }}
+                scrollEnabled
                 maxLength={3000}
                 multiline
                 numberOfLines={4}
@@ -731,12 +680,10 @@ export default function NewCustomRequestScreen() {
         {step === 2 && (
           <ScrollView
             style={styles.scroll}
-            contentContainerStyle={[
-              styles.scrollContent,
-              { paddingBottom: insets.bottom + 100 },
-            ]}
+            contentContainerStyle={[styles.scrollContent, styles.scrollContentEnd]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
           >
             {/* 2. Service Address */}
             <View style={styles.fieldGroup}>
@@ -744,7 +691,7 @@ export default function NewCustomRequestScreen() {
 
               <View style={styles.addressRow}>
                 <View style={styles.addressPinWrap}>
-                  <LocationIcon size={18} color={palette.green600} />
+                  <LocationIcon size={18} color={colors.iconPrimary} />
                 </View>
 
                 <View style={styles.addressTextColumn}>
@@ -788,125 +735,59 @@ export default function NewCustomRequestScreen() {
               ) : null}
             </View>
 
-            {/* 3. Preferred Date (Optional) */}
+            {/* 3. Requested schedule: a date (required) and an exact preferred start time */}
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>When do you need the service?</Text>
-
-              <View style={styles.chipsRow}>
-                <TouchableOpacity
-                  style={[
-                    styles.chip,
-                    preferredDateOption === 'flexible' && styles.chipSelected,
-                  ]}
-                  onPress={() => setPreferredDateOption('flexible')}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      preferredDateOption === 'flexible' && styles.chipTextSelected,
-                    ]}
-                  >
-                    Flexible
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.chip,
-                    preferredDateOption === 'today' && styles.chipSelected,
-                  ]}
-                  onPress={() => setPreferredDateOption('today')}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      preferredDateOption === 'today' && styles.chipTextSelected,
-                    ]}
-                  >
-                    Today
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.chip,
-                    preferredDateOption === 'tomorrow' && styles.chipSelected,
-                  ]}
-                  onPress={() => setPreferredDateOption('tomorrow')}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      preferredDateOption === 'tomorrow' && styles.chipTextSelected,
-                    ]}
-                  >
-                    Tomorrow
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.chip,
-                    preferredDateOption === 'custom' && styles.chipSelected,
-                  ]}
-                  onPress={() => setDatePickerVisible(true)}
-                  activeOpacity={0.7}
-                >
-                  <CalendarIcon
-                    size={14}
-                    color={
-                      preferredDateOption === 'custom'
-                        ? palette.green700
-                        : palette.gray600
-                    }
-                    style={{ marginRight: 5 }}
-                  />
-                  <Text
-                    style={[
-                      styles.chipText,
-                      preferredDateOption === 'custom' && styles.chipTextSelected,
-                    ]}
-                  >
-                    {preferredDateOption === 'custom'
-                      ? formattedCustomDateChip
-                      : 'Choose date'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
+              <Text style={styles.fieldLabel}>Date</Text>
+              <Pressable
+                onPress={() => setDatePickerVisible(true)}
+                style={({ pressed }) => [
+                  styles.pickerField,
+                  validationErrors.date ? styles.pickerFieldError : null,
+                  pressed && styles.pickerFieldPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={preferredDate ? `Date, ${formatQuoteDate(preferredDate)}. Change` : "Choose date"}
+              >
+                <CalendarIcon size={18} color={colors.iconPrimary} />
+                <Text style={[styles.pickerValue, !preferredDate && styles.pickerPlaceholder]} numberOfLines={1}>
+                  {preferredDate ? formatQuoteDate(preferredDate) : "Choose date"}
+                </Text>
+                <ChevronRightIcon size={18} color={colors.iconSecondary} />
+              </Pressable>
+              {validationErrors.date ? (
+                <View style={styles.inlineErrorRow}>
+                  <AlertCircleIcon size={13} color={palette.red500} />
+                  <Text style={styles.inlineErrorText}>{validationErrors.date}</Text>
+                </View>
+              ) : null}
             </View>
 
-            {/* 4. Preferred Time (Optional) */}
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Preferred time</Text>
-
-              <View style={styles.chipsGrid}>
-                {TIME_SLOT_OPTIONS.map((slot) => {
-                  const isSelected = preferredTimeSlot === slot;
-                  return (
-                    <TouchableOpacity
-                      key={slot}
-                      style={[
-                        styles.timeSlotChip,
-                        isSelected && styles.timeSlotChipSelected,
-                      ]}
-                      onPress={() => setPreferredTimeSlot(slot)}
-                      activeOpacity={0.7}
-                    >
-                      <Text
-                        style={[
-                          styles.timeSlotText,
-                          isSelected && styles.timeSlotTextSelected,
-                        ]}
-                      >
-                        {slot}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+              <Text style={styles.fieldLabel}>
+                Preferred time <Text style={styles.fieldLabelOptional}>(optional)</Text>
+              </Text>
+              <Pressable
+                onPress={() => setTimePickerVisible(true)}
+                style={({ pressed }) => [
+                  styles.pickerField,
+                  validationErrors.time ? styles.pickerFieldError : null,
+                  pressed && styles.pickerFieldPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={preferredTime ? `Preferred time, ${formatPreferredTime(preferredTime)}. Change` : "Select time"}
+              >
+                <ClockIcon size={18} color={colors.iconPrimary} />
+                <Text style={[styles.pickerValue, !preferredTime && styles.pickerPlaceholder]} numberOfLines={1}>
+                  {preferredTime ? formatPreferredTime(preferredTime) : "Select time"}
+                </Text>
+                <ChevronRightIcon size={18} color={colors.iconSecondary} />
+              </Pressable>
+              {validationErrors.time ? (
+                <View style={styles.inlineErrorRow}>
+                  <AlertCircleIcon size={13} color={palette.red500} />
+                  <Text style={styles.inlineErrorText}>{validationErrors.time}</Text>
+                </View>
+              ) : null}
             </View>
 
             {/* Reassurance notice banner */}
@@ -918,41 +799,41 @@ export default function NewCustomRequestScreen() {
             </View>
           </ScrollView>
         )}
+        {/* 6. Bottom Action: in the layout flow (not overlaid), so it sits above the keyboard and never covers a field */}
+        <View
+          style={[
+            styles.bottomBar,
+            // Keyboard open: it covers the system navigation area, so only a small clearance is needed.
+            { paddingBottom: keyboardVisible ? 12 : insets.bottom > 0 ? insets.bottom + 14 : 20 },
+          ]}
+        >
+          {step === 1 ? (
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={handleContinueToStep2}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.primaryButtonText}>Continue</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={[
+                styles.primaryButton,
+                (createMutation.isPending || isUploadingAny) && styles.buttonDisabled,
+              ]}
+              onPress={handleSubmit}
+              disabled={createMutation.isPending || isUploadingAny}
+              activeOpacity={0.85}
+            >
+              {createMutation.isPending ? (
+                <ActivityIndicator size="small" color={palette.pureWhite} />
+              ) : (
+                <Text style={styles.primaryButtonText}>Submit request</Text>
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
       </KeyboardAvoidingView>
-
-      {/* 6. Fixed Bottom Action */}
-      <View
-        style={[
-          styles.bottomBar,
-          { paddingBottom: insets.bottom > 0 ? insets.bottom + 14 : 20 },
-        ]}
-      >
-        {step === 1 ? (
-          <TouchableOpacity
-            style={styles.primaryButton}
-            onPress={handleContinueToStep2}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.primaryButtonText}>Continue</Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={[
-              styles.primaryButton,
-              (createMutation.isPending || isUploadingAny) && styles.buttonDisabled,
-            ]}
-            onPress={handleSubmit}
-            disabled={createMutation.isPending || isUploadingAny}
-            activeOpacity={0.85}
-          >
-            {createMutation.isPending ? (
-              <ActivityIndicator size="small" color={palette.pureWhite} />
-            ) : (
-              <Text style={styles.primaryButtonText}>Submit request</Text>
-            )}
-          </TouchableOpacity>
-        )}
-      </View>
 
       {/* Media Picker Bottom Modal */}
       <Modal
@@ -982,13 +863,13 @@ export default function NewCustomRequestScreen() {
               }}
             >
               <View style={styles.sheetIconBox}>
-                <CameraIcon size={18} color={palette.green600} />
+                <CameraIcon size={18} color={colors.iconPrimary} />
               </View>
               <View style={styles.sheetOptionTextColumn}>
                 <Text style={styles.sheetOptionTitle}>Take photo</Text>
                 <Text style={styles.sheetOptionSubtitle}>Capture with camera</Text>
               </View>
-              <ChevronRightIcon size={18} color={palette.gray400} />
+              <ChevronRightIcon size={18} color={colors.iconSecondary} />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -999,13 +880,13 @@ export default function NewCustomRequestScreen() {
               }}
             >
               <View style={styles.sheetIconBox}>
-                <ImageIcon size={18} color={palette.green600} />
+                <ImageIcon size={18} color={colors.iconPrimary} />
               </View>
               <View style={styles.sheetOptionTextColumn}>
                 <Text style={styles.sheetOptionTitle}>Choose from gallery</Text>
                 <Text style={styles.sheetOptionSubtitle}>Upload images or short clip</Text>
               </View>
-              <ChevronRightIcon size={18} color={palette.gray400} />
+              <ChevronRightIcon size={18} color={colors.iconSecondary} />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -1042,7 +923,7 @@ export default function NewCustomRequestScreen() {
                 onPress={() => setAddressPickerVisible(false)}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <CloseIcon size={18} color={palette.gray500} />
+                <CloseIcon size={18} color={colors.iconSecondary} />
               </TouchableOpacity>
             </View>
 
@@ -1076,7 +957,7 @@ export default function NewCustomRequestScreen() {
                   >
                     <LocationIcon
                       size={18}
-                      color={isCurrent ? palette.green600 : palette.gray500}
+                      color={isCurrent ? colors.iconActive : colors.iconSecondary}
                     />
                     <View style={styles.addressItemTextWrap}>
                       <Text style={styles.addressItemLabel}>{addr.label || 'Home'}</Text>
@@ -1104,114 +985,23 @@ export default function NewCustomRequestScreen() {
         </Pressable>
       </Modal>
 
-      {/* Native-feeling Calendar Date Picker Modal */}
-      <Modal
+      {/* Requested date and time pickers (shared BottomSheet) */}
+      <QuoteDateSheet
         visible={datePickerVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setDatePickerVisible(false)}
-      >
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setDatePickerVisible(false)}
-        >
-          <View
-            style={[
-              styles.calendarModalContent,
-              { paddingBottom: insets.bottom > 0 ? insets.bottom + 16 : 24 },
-            ]}
-          >
-            {/* Calendar Month Header */}
-            <View style={styles.calendarHeaderRow}>
-              <Text style={styles.calendarMonthTitle}>
-                {MONTH_NAMES[calendarMonth]} {calendarYear}
-              </Text>
-              <View style={styles.calendarNavButtons}>
-                <TouchableOpacity
-                  style={[
-                    styles.calendarNavArrow,
-                    !canGoPrevMonth && styles.calendarNavArrowDisabled,
-                  ]}
-                  onPress={handlePrevMonth}
-                  disabled={!canGoPrevMonth}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <ChevronLeftIcon
-                    size={20}
-                    color={canGoPrevMonth ? palette.gray800 : palette.gray300}
-                  />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.calendarNavArrow,
-                    !canGoNextMonth && styles.calendarNavArrowDisabled,
-                  ]}
-                  onPress={handleNextMonth}
-                  disabled={!canGoNextMonth}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <ChevronRightIcon
-                    size={20}
-                    color={canGoNextMonth ? palette.gray800 : palette.gray300}
-                  />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Weekdays Row */}
-            <View style={styles.calendarWeekdaysRow}>
-              {WEEKDAY_NAMES.map((name) => (
-                <Text key={name} style={styles.calendarWeekdayText}>
-                  {name}
-                </Text>
-              ))}
-            </View>
-
-            {/* Days Grid */}
-            <View style={styles.calendarDaysGrid}>
-              {calendarDays.map((cell, idx) => {
-                if (!cell) {
-                  return <View key={`empty-${idx}`} style={styles.calendarDayCellEmpty} />;
-                }
-
-                return (
-                  <TouchableOpacity
-                    key={cell.dateStr}
-                    style={[
-                      styles.calendarDayCell,
-                      cell.isSelected && styles.calendarDayCellSelected,
-                      cell.isToday && !cell.isSelected && styles.calendarDayCellToday,
-                    ]}
-                    onPress={() => !cell.isPast && handleSelectDay(cell.dateStr)}
-                    disabled={cell.isPast}
-                    activeOpacity={0.7}
-                  >
-                    <Text
-                      style={[
-                        styles.calendarDayText,
-                        cell.isPast && styles.calendarDayTextDisabled,
-                        cell.isSelected && styles.calendarDayTextSelected,
-                        cell.isToday && !cell.isSelected && styles.calendarDayTextToday,
-                      ]}
-                    >
-                      {cell.dayNumber}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* Cancel Button */}
-            <TouchableOpacity
-              style={styles.calendarCloseButton}
-              onPress={() => setDatePickerVisible(false)}
-            >
-              <Text style={styles.calendarCloseText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </Pressable>
-      </Modal>
+        value={preferredDate}
+        onSelect={handleSelectDate}
+        onClose={() => setDatePickerVisible(false)}
+      />
+      <QuoteTimeSheet
+        visible={timePickerVisible}
+        value={preferredTime}
+        date={preferredDate}
+        onConfirm={(t) => {
+          setPreferredTime(t);
+          setValidationErrors((er) => ({ ...er, time: "" }));
+        }}
+        onClose={() => setTimePickerVisible(false)}
+      />
 
       {/* Add Address Bottom Sheet */}
       <AddAddressBottomSheet
@@ -1304,6 +1094,10 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 16,
   },
+  // The bottom bar is now a sibling below the ScrollView (not overlaid), so content only needs air at the end.
+  scrollContentEnd: {
+    paddingBottom: 24,
+  },
 
   // 2. Professional Summary (Screen 1)
   proRow: {
@@ -1358,7 +1152,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.semiBold || 'PlusJakartaSans-SemiBold',
     fontSize: 10,
     color: palette.green700,
-    marginLeft: 2,
+    marginLeft: layout.iconGapMicro,
   },
   proSubtext: {
     fontFamily: fontFamily.jakarta.regular || 'PlusJakartaSans-Regular',
@@ -1382,7 +1176,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.medium || 'PlusJakartaSans-Medium',
     fontSize: 11,
     color: palette.gray700,
-    marginLeft: 3,
+    marginLeft: layout.iconGapMicro,
   },
 
   // Field Groups & Typography
@@ -1400,6 +1194,38 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontSize: 14,
     color: palette.gray900,
     marginBottom: 8,
+  },
+  fieldLabelOptional: {
+    fontFamily: fontFamily.jakarta.regular,
+    color: palette.gray400,
+  },
+  // Date / time rows: same surface as the address row; tapping opens its bottom sheet.
+  pickerField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 52,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: palette.gray200,
+    backgroundColor: palette.white,
+  },
+  pickerFieldPressed: {
+    backgroundColor: palette.gray50,
+  },
+  pickerFieldError: {
+    borderColor: palette.red500,
+  },
+  pickerValue: {
+    flex: 1,
+    fontFamily: fontFamily.jakarta.semiBold,
+    fontSize: 15,
+    color: palette.gray900,
+  },
+  pickerPlaceholder: {
+    fontFamily: fontFamily.jakarta.medium,
+    color: palette.gray500,
   },
   charCounter: {
     fontFamily: fontFamily.jakarta.regular || 'PlusJakartaSans-Regular',
@@ -1421,6 +1247,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   },
   textAreaBase: {
     minHeight: 108,
+    // Grows with the text up to this height, then scrolls inside itself (the caret stays in view natively).
+    maxHeight: 220,
     backgroundColor: colors.bgInput,
     borderRadius: 12,
     borderWidth: 1,
@@ -1448,7 +1276,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.medium || 'PlusJakartaSans-Medium',
     fontSize: 12,
     color: palette.red500,
-    marginLeft: 4,
+    marginLeft: layout.iconGapCompact,
     flex: 1,
   },
 
@@ -1617,65 +1445,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   },
 
   // Selectable Chips (Date & Time)
-  chipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 20,
-    backgroundColor: palette.white,
-    borderWidth: 1,
-    borderColor: palette.gray200,
-  },
-  chipSelected: {
-    backgroundColor: palette.green50,
-    borderColor: colors.buttonPrimary,
-  },
-  chipText: {
-    fontFamily: fontFamily.jakarta.medium || 'PlusJakartaSans-Medium',
-    fontSize: 13,
-    color: palette.gray600,
-  },
-  chipTextSelected: {
-    fontFamily: fontFamily.jakarta.semiBold || 'PlusJakartaSans-SemiBold',
-    color: palette.green700,
-  },
 
   // Preferred Time Slots (Compact 2x2 grid)
-  chipsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  timeSlotChip: {
-    width: '48.5%',
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: palette.white,
-    borderWidth: 1,
-    borderColor: palette.gray200,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  timeSlotChipSelected: {
-    backgroundColor: palette.green50,
-    borderColor: colors.buttonPrimary,
-  },
-  timeSlotText: {
-    fontFamily: fontFamily.jakarta.medium || 'PlusJakartaSans-Medium',
-    fontSize: 12,
-    color: palette.gray700,
-  },
-  timeSlotTextSelected: {
-    fontFamily: fontFamily.jakarta.semiBold || 'PlusJakartaSans-SemiBold',
-    color: palette.green700,
-  },
 
   // Reassurance notice banner
   noticeRow: {
@@ -1699,10 +1470,6 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
 
   // Fixed Bottom Bar
   bottomBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: palette.white,
     borderTopWidth: 1,
     borderTopColor: palette.gray100,
@@ -1846,104 +1613,4 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   },
 
   // Native-feeling Calendar Dialog
-  calendarModalContent: {
-    backgroundColor: palette.white,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 28,
-  },
-  calendarHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  calendarMonthTitle: {
-    fontFamily: fontFamily.poppins.semiBold || 'Poppins-SemiBold',
-    fontSize: 16,
-    color: palette.gray900,
-  },
-  calendarNavButtons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  calendarNavArrow: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: palette.gray100,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  calendarNavArrowDisabled: {
-    opacity: 0.35,
-  },
-  calendarWeekdaysRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  calendarWeekdayText: {
-    width: 38,
-    textAlign: 'center',
-    fontFamily: fontFamily.jakarta.medium || 'PlusJakartaSans-Medium',
-    fontSize: 12,
-    color: palette.gray400,
-  },
-  calendarDaysGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-  calendarDayCellEmpty: {
-    width: 38,
-    height: 38,
-    marginVertical: 2,
-  },
-  calendarDayCell: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginVertical: 2,
-  },
-  calendarDayCellSelected: {
-    backgroundColor: colors.buttonPrimary,
-  },
-  calendarDayCellToday: {
-    borderWidth: 1,
-    borderColor: palette.green600,
-  },
-  calendarDayText: {
-    fontFamily: fontFamily.jakarta.medium || 'PlusJakartaSans-Medium',
-    fontSize: 14,
-    color: palette.gray900,
-  },
-  calendarDayTextDisabled: {
-    color: palette.gray300,
-  },
-  calendarDayTextSelected: {
-    color: palette.pureWhite,
-    fontFamily: fontFamily.jakarta.bold || 'PlusJakartaSans-Bold',
-  },
-  calendarDayTextToday: {
-    color: palette.green700,
-    fontFamily: fontFamily.jakarta.bold || 'PlusJakartaSans-Bold',
-  },
-  calendarCloseButton: {
-    marginTop: 16,
-    paddingVertical: 11,
-    borderRadius: 12,
-    backgroundColor: palette.gray100,
-    alignItems: 'center',
-  },
-  calendarCloseText: {
-    fontFamily: fontFamily.jakarta.semiBold || 'PlusJakartaSans-SemiBold',
-    fontSize: 14,
-    color: palette.gray700,
-  },
 });

@@ -89,7 +89,7 @@ export const Button = ({
       fontSize: 16,
       lineHeight: 22,
       iconSize: 18,
-      gap: spacing.sm,
+      gap: layout.iconGapLarge, // 10px
     },
     md: {
       height: layout.secondaryButtonH,
@@ -97,7 +97,7 @@ export const Button = ({
       fontSize: 14,
       lineHeight: 20,
       iconSize: 16,
-      gap: spacing.sm - 2, // 6px
+      gap: layout.iconGap, // 8px
     },
     sm: {
       height: layout.compactButtonH,
@@ -105,7 +105,7 @@ export const Button = ({
       fontSize: 13,
       lineHeight: 18,
       iconSize: 14,
-      gap: spacing.xs + 1, // 5px
+      gap: layout.iconGapCompact, // 6px
     },
   }[size];
 

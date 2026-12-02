@@ -101,13 +101,13 @@ export const NotificationIcon: React.FC<NotificationIconProps> = ({
 }) => {
   const { colors } = useAppTheme();
   const { icon: Icon, tone } = resolve((templateKey || '').toLowerCase(), (category || '').toLowerCase());
-  const color = tone === 'positive' ? colors.primaryDark : tone === 'negative' ? colors.textDanger : colors.textSecondary;
+  const color = tone === 'positive' ? colors.primaryDark : tone === 'negative' ? colors.textDanger : colors.iconPrimary;
 
   return (
     <View
       style={[
         styles.container,
-        { width: containerSize, height: containerSize, borderRadius: containerSize / 2, backgroundColor: colors.bgHover },
+        { width: containerSize, height: containerSize, borderRadius: containerSize / 2, backgroundColor: colors.iconSurface },
         style,
       ]}
     >

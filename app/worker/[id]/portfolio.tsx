@@ -75,7 +75,7 @@ export default function WorkerPortfolioScreen() {
           hitSlop={12} 
           style={styles.iconButton}
         >
-          <ArrowLeftIcon size={24} color={colors.textPrimary} />
+          <ArrowLeftIcon size={24} color={colors.iconPrimary} />
         </Pressable>
         <Text style={styles.headerTitle} numberOfLines={1}>
           {worker?.name ? `${worker.name}'s Work` : 'Portfolio'}

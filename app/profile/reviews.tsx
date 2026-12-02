@@ -17,6 +17,7 @@ import { radius } from '../../src/design/radius';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme/useAppTheme';
 import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
 
+import { layout } from '@design/spacing';
 /**
  * CustomerReviewsScreen (My Reviews)
  *
@@ -26,7 +27,7 @@ import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
  * - Displays professional rebuttal/reply
  */
 export default function CustomerReviewsScreen() {
-  const { colors, palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -91,7 +92,7 @@ export default function CustomerReviewsScreen() {
             </Pressable>
           ) : (
             <View style={styles.lockedBadge}>
-              <LockIcon size={12} color={palette.gray400} />
+              <LockIcon size={12} color={colors.iconSecondary} />
               <Text style={styles.lockedBadgeText}>Locked</Text>
             </View>
           )}
@@ -186,7 +187,7 @@ export default function CustomerReviewsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={22} color={colors.textPrimary} />
+          <ArrowLeftIcon size={22} color={colors.iconPrimary} />
         </Pressable>
         <Text style={styles.headerTitle}>My Reviews</Text>
         <View style={styles.iconButton} />
@@ -288,7 +289,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   editBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: layout.iconGapCompact,
     backgroundColor: colors.bgHover,
     paddingHorizontal: 10,
     paddingVertical: 4,

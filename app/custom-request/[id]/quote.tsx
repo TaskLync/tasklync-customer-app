@@ -109,7 +109,7 @@ export default function QuoteReviewScreen() {
   if (!activeQuote) {
     return (
       <SafeAreaView style={styles.centerContainer} edges={['top']}>
-        <DocumentIcon size={40} color={colors.textMuted} strokeWidth={1.6} />
+        <DocumentIcon size={40} color={colors.iconSecondary} strokeWidth={1.6} />
         <Text style={styles.errorTitle}>No quote yet</Text>
         <Text style={styles.errorSubtitle}>The worker has not sent a quote yet, or it was withdrawn.</Text>
         <Pressable
@@ -149,9 +149,9 @@ export default function QuoteReviewScreen() {
     : isRejected
       ? { icon: <CloseCircleIcon size={18} color={colors.textDanger} strokeWidth={2} />, title: 'Quote declined', text: 'The worker has been told.' }
       : isWithdrawn
-        ? { icon: <CloseCircleIcon size={18} color={colors.textSecondary} strokeWidth={2} />, title: 'Quote withdrawn', text: 'The worker withdrew this quote.' }
+        ? { icon: <CloseCircleIcon size={18} color={colors.iconSecondary} strokeWidth={2} />, title: 'Quote withdrawn', text: 'The worker withdrew this quote.' }
         : isExpired
-          ? { icon: <ClockIcon size={18} color={colors.textSecondary} strokeWidth={2} />, title: 'Quote expired', text: 'Ask the worker for a new quote.' }
+          ? { icon: <ClockIcon size={18} color={colors.iconSecondary} strokeWidth={2} />, title: 'Quote expired', text: 'Ask the worker for a new quote.' }
           : null;
 
   return (
@@ -165,7 +165,7 @@ export default function QuoteReviewScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={22} color={colors.textPrimary} strokeWidth={2} />
+          <ArrowLeftIcon size={22} color={colors.iconPrimary} strokeWidth={2} />
         </Pressable>
         <View style={styles.headerInfo}>
           <Text style={styles.headerTitle} accessibilityRole="header">
@@ -210,7 +210,7 @@ export default function QuoteReviewScreen() {
         )}
         {duration ? (
           <View style={styles.durationRow}>
-            <ClockIcon size={16} color={colors.textSecondary} strokeWidth={1.9} />
+            <ClockIcon size={16} color={colors.iconSecondary} strokeWidth={1.9} />
             <Text style={styles.durationLabel}>Estimated duration</Text>
             <Text style={styles.durationValue}>{duration}</Text>
           </View>
@@ -222,7 +222,7 @@ export default function QuoteReviewScreen() {
         <QuoteBreakdownCard quote={activeQuote} />
 
         <View style={styles.noteRow}>
-          <InfoIcon size={16} color={colors.textSecondary} strokeWidth={1.9} />
+          <InfoIcon size={16} color={colors.iconSecondary} strokeWidth={1.9} />
           <View style={styles.noteTextCol}>
             <Text style={styles.noteTitle}>{isFixed ? 'Fixed price' : 'Estimate'}</Text>
             <Text style={styles.noteText}>
@@ -235,7 +235,7 @@ export default function QuoteReviewScreen() {
 
         {/* 5. How to pay */}
         <View style={styles.paymentRow}>
-          <CashIcon size={20} color={colors.textSecondary} strokeWidth={1.8} />
+          <CashIcon size={20} color={colors.iconSecondary} strokeWidth={1.8} />
           <View style={styles.noteTextCol}>
             <Text style={styles.paymentTitle}>Cash on Delivery</Text>
             <Text style={styles.noteText}>Pay after your service is completed.</Text>
@@ -259,9 +259,9 @@ export default function QuoteReviewScreen() {
             >
               <Text style={styles.revisionsTitle}>Earlier versions ({revisions.length})</Text>
               {showRevisions ? (
-                <ChevronUpIcon size={18} color={colors.textMuted} />
+                <ChevronUpIcon size={18} color={colors.iconSecondary} />
               ) : (
-                <ChevronDownIcon size={18} color={colors.textMuted} />
+                <ChevronDownIcon size={18} color={colors.iconSecondary} />
               )}
             </Pressable>
             {showRevisions

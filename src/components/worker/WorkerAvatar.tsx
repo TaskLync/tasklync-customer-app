@@ -175,7 +175,7 @@ export const WorkerAvatar: React.FC<WorkerAvatarProps> = React.memo(({
           ) : isCompany ? (
             <BuildingIcon size={iconSize} color={palette.blue600} strokeWidth={2} />
           ) : (
-            <UserIcon size={iconSize} color={palette.gray500} strokeWidth={2} />
+            <UserIcon size={iconSize} color={colors.iconSecondary} strokeWidth={2} />
           )}
         </View>
       )}

@@ -3,8 +3,6 @@ import {
   StyleSheet,
   Pressable,
   ActivityIndicator,
-  Platform,
-  Linking,
 } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -20,6 +18,7 @@ import { locationService } from '../../services/location/location.service';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 import { showAlert } from '../feedback/AppAlert';
 import { AppDialog } from '../feedback/AppDialog';
+import { openAppSettings } from '../../utils/openAppSettings';
 
 export interface UseMyLocationButtonProps {
   onLocationFound: (coords: { lat: number; lng: number }) => void;
@@ -74,11 +73,7 @@ export const UseMyLocationButton: React.FC<UseMyLocationButtonProps> = ({
 
   const openSystemSettings = () => {
     setShowPermissionModal(false);
-    if (Platform.OS === 'ios') {
-      Linking.openURL('app-settings:').catch(() => {});
-    } else {
-      Linking.openSettings().catch(() => {});
-    }
+    openAppSettings("Allow location for this site in your browser's site settings, then try again.");
   };
 
   const handlePress = async () => {
@@ -208,7 +203,7 @@ export const UseMyLocationButton: React.FC<UseMyLocationButtonProps> = ({
           {isFetching ? (
             <ActivityIndicator size="small" color={colors.primaryDark} />
           ) : (
-            <MyLocationIcon size={22} color={colors.primaryDark} strokeWidth={2.4} />
+            <MyLocationIcon size={22} color={colors.iconPrimary} strokeWidth={2.4} />
           )}
         </Pressable>
       </Animated.View>

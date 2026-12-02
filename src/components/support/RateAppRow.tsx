@@ -43,7 +43,7 @@ export const RateAppRow: React.FC = () => {
       accessibilityLabel={`Rate Tasklync on the ${Platform.OS === 'ios' ? 'App Store' : 'Google Play Store'}`}
     >
       <View style={styles.iconBox}>
-        <StarIcon size={20} color={colors.textSecondary} strokeWidth={1.8} />
+        <StarIcon size={20} color={colors.iconSecondary} strokeWidth={1.8} />
       </View>
       <View style={styles.textBox}>
         <Text style={styles.title} maxFontSizeMultiplier={1.3}>
@@ -53,7 +53,7 @@ export const RateAppRow: React.FC = () => {
           Share your feedback
         </Text>
       </View>
-      <ChevronRightIcon size={18} color={colors.textMuted} strokeWidth={2} />
+      <ChevronRightIcon size={18} color={colors.iconSecondary} strokeWidth={2} />
     </Pressable>
   );
 };

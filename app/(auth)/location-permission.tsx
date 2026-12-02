@@ -42,8 +42,7 @@ export default function LocationPermissionScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const setPermissionStatus = useLocationStore((state) => state.setPermissionStatus);
-  const setIsServicesEnabled = useLocationStore((state) => state.setIsServicesEnabled);
+  const applyPermissionState = useLocationStore((state) => state.applyPermissionState);
   const showToast = useUIStore((state) => state.showToast);
   const user = useAuthStore((state) => state.user);
 
@@ -74,14 +73,7 @@ export default function LocationPermissionScreen() {
     try {
       // 1. Request foreground permission
       const permState = await locationService.requestPermission();
-      setPermissionStatus(
-        permState.status === 'granted'
-          ? 'granted'
-          : permState.status === 'denied'
-          ? 'denied'
-          : 'undetermined'
-      );
-      setIsServicesEnabled(permState.servicesEnabled);
+      applyPermissionState(permState);
 
       // Handle user denial / blocked permission
       if (!permState.granted) {
@@ -124,7 +116,7 @@ export default function LocationPermissionScreen() {
       // 3. Permission granted + GPS on: start the background pipeline (instant OS-cached fix, then
       //    a fresh GPS fix, address resolution and the service-area check) and enter the app NOW.
       //    The home screen's location header joins this same run instead of starting another one.
-      void startLocationBootstrap({ onFreshFix: notifyIfOutsideServiceArea });
+      void startLocationBootstrap({ onFreshFix: notifyIfOutsideServiceArea, allowSettingsDialog: true });
       navigateToHome(true);
     } catch (_err) {
       // Never strand the customer here; home shows an honest "Select location" state.
@@ -137,7 +129,9 @@ export default function LocationPermissionScreen() {
 
   const handleNotNow = () => {
     if (inFlightRef.current) return;
-    setPermissionStatus('denied');
+    // "Not now" is not an OS denial: record the real state (still askable), so Home offers
+    // "Allow location" (the system dialog) instead of sending the customer to Settings.
+    void locationService.checkLocationState().then(applyPermissionState);
     navigateToHome(true);
   };
 

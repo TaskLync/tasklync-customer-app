@@ -62,7 +62,7 @@ export const WorkerProfileStickyFooter: React.FC<WorkerProfileStickyFooterProps>
         accessibilityRole="button"
         accessibilityLabel={workerName ? `Chat with ${workerName}` : 'Chat with worker'}
       >
-        <ChatBubbleIcon size={18} color={colors.textPrimary} strokeWidth={2.2} />
+        <ChatBubbleIcon size={18} color={colors.iconPrimary} strokeWidth={2.2} />
         <Text style={[styles.chatText]}>Chat</Text>
       </Pressable>
 

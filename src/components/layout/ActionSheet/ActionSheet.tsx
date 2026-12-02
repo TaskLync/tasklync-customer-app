@@ -91,13 +91,11 @@ export const ActionSheet: React.FC<ActionSheetProps> = ({
                 {Icon && (
                   <Icon
                     size={20}
-                    color={
-                      action.variant === 'danger'
+                    color={action.variant === 'danger'
                         ? palette.danger
                         : action.variant === 'disabled'
-                        ? colors.textMuted
-                        : colors.textPrimary
-                    }
+                        ? colors.iconSecondary
+                        : colors.iconPrimary}
                     style={styles.icon}
                   />
                 )}

@@ -4,7 +4,6 @@ import { useRouter } from 'expo-router';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 
 import { Button } from '../ui/Button';
-import { OnlineBadge } from '../ui/Badge/OnlineBadge';
 import { useActiveBooking } from '../../hooks/useActiveBooking';
 import { radius } from '../../design/radius';
 import { shadows } from '../../design/shadows';
@@ -40,7 +39,6 @@ export const RecentBookingBanner = () => {
     switch (activeBooking.status) {
       case 'PENDING':
         return {
-          dotStatus: 'busy' as const,
           dotColor: colors.busy,
           text: 'Waiting for worker',
           sub: `${activeBooking.workerName} · Expires soon`,
@@ -58,7 +56,6 @@ export const RecentBookingBanner = () => {
         };
       case 'ACCEPTED':
         return {
-          dotStatus: 'offline' as const,
           dotColor: '#3B82F6',
           text: 'Booking confirmed',
           sub: `${activeBooking.workerName} · ${activeBooking.scheduledTime || 'Scheduled'}`,
@@ -71,7 +68,6 @@ export const RecentBookingBanner = () => {
         };
       case 'IN_PROGRESS':
         return {
-          dotStatus: 'online' as const,
           dotColor: colors.online,
           text: 'In progress',
           sub: `${activeBooking.workerName} · Started recently`,
@@ -94,7 +90,6 @@ export const RecentBookingBanner = () => {
     <Animated.View style={[styles.container, animatedStyle]}>
       <View style={styles.leftContent}>
         <View style={styles.statusRow}>
-          <OnlineBadge status={config.dotStatus} size={8} />
           <Text 
             style={[styles.statusText, { color: config.dotColor }]}
             numberOfLines={1}

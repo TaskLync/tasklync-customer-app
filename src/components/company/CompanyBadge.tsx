@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ViewStyle } from 'react-native';
 import { BuildingIcon, CheckCircleIcon, ShieldCheckIcon } from '../ui/Icon/icons';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
+import { layout } from '@design/spacing';
 export type CompanyBadgeVariant = 'micro' | 'pill' | 'banner';
 
 interface CompanyBadgeProps {
@@ -69,7 +70,7 @@ const createStyles = ({ companyTokens }: AppTheme) => StyleSheet.create({
   microContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: layout.iconGapMicro,
     backgroundColor: companyTokens.colors.verifiedBlueTint,
     paddingHorizontal: 6,
     paddingVertical: 2,

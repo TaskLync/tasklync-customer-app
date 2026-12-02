@@ -37,7 +37,7 @@ export const AddressHeader: React.FC<AddressHeaderProps> = ({
         accessibilityRole="button"
         accessibilityLabel="Go back to schedule"
       >
-        <ChevronLeftIcon size={26} color={colors.textPrimary} strokeWidth={2.2} />
+        <ChevronLeftIcon size={26} color={colors.iconPrimary} strokeWidth={2.2} />
       </Pressable>
 
       <View style={styles.titleContainer}>

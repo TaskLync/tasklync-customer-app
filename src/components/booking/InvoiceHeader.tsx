@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { ShieldCheckIcon } from '../ui/Icon/icons';
-import { fontFamily, fontSize, radius, spacing } from '../../design';
+import { fontFamily, fontSize, radius, spacing, layout } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 export interface InvoiceHeaderProps {
@@ -62,7 +62,7 @@ export const InvoiceHeader: React.FC<InvoiceHeaderProps> = ({
         >
           <ShieldCheckIcon
             size={14}
-            color={isPaid ? colors.primaryDark : isRefunded ? palette.warningDark : colors.textSecondary}
+            color={isPaid ? colors.primaryDark : isRefunded ? palette.warningDark : colors.iconSecondary}
           />
           <Text
             style={[
@@ -124,7 +124,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     paddingVertical: spacing.xs / 2 + 2,
     borderRadius: radius.pill,
     backgroundColor: palette.gray100,
-    gap: 4,
+    gap: layout.iconGapCompact,
   },
   statusBadgePaid: {
     backgroundColor: palette.green50,

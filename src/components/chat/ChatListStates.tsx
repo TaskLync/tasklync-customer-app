@@ -44,7 +44,7 @@ export const EmptyConversation = React.memo(function EmptyConversation({
   return (
     <View style={[styles.empty, style]} onLayout={onLayout}>
       <View style={styles.emptyIcon}>
-        <ChatBubbleIcon size={22} color={colors.primaryDark} strokeWidth={2} />
+        <ChatBubbleIcon size={22} color={colors.iconSecondary} strokeWidth={2} />
       </View>
       <Text style={styles.emptyTitle}>No messages yet</Text>
       <Text style={styles.emptySubtitle}>Send a message to start the conversation.</Text>

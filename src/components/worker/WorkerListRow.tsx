@@ -16,6 +16,7 @@ import { OfferBadge } from '../offers/OfferBadge';
 import { SkeletonCircle, SkeletonGroup, SkeletonText } from '../ui/Skeleton/Skeleton';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
+import { layout } from '@design/spacing';
 // ─── Layout tokens (shared with the skeleton so loading → loaded never jumps) ──
 const GUTTER = 16;
 const AVATAR = 48;
@@ -277,7 +278,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: typography.fontFamily.inter.semiBold,
     fontSize: 12.5,
     color: colors.textPrimary,
-    marginLeft: 3,
+    marginLeft: layout.iconGapMicro,
     marginRight: 2,
   },
   metaText: {

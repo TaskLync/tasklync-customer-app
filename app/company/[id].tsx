@@ -14,7 +14,6 @@ import {
   BuildingIcon,
   ChatIcon,
   ChevronLeftIcon,
-  ChevronRightIcon,
   LocationIcon,
   ShareIcon,
   StarIcon,
@@ -22,9 +21,11 @@ import {
 } from '../../src/components/ui/Icon/icons';
 
 import { useWorkerProfile } from '../../src/hooks/useWorkerProfile';
+import { profileLoadMessage } from '../../src/utils/workerProfileLoad';
 import { useWorkerReviews } from '../../src/hooks/useWorkerReviews';
 import { WorkerPublicProfile, WorkerServiceOffering } from '../../src/types/worker.types';
 import { CompanyServiceRow } from '../../src/components/company/CompanyServiceRow';
+import { CustomQuoteCard } from '../../src/components/custom-requests/CustomQuoteCard';
 import { ReviewCard } from '../../src/components/review/ReviewCard';
 import { EmptyState } from '../../src/components/feedback/EmptyState';
 import { SkeletonCompanyProfile } from '../../src/components/company/SkeletonCompanyProfile';
@@ -33,6 +34,7 @@ import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme/use
 import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
 import { showAlert } from '../../src/components/feedback/AppAlert';
 
+import { layout } from '@design/spacing';
 const PAGE_PADDING = 20;
 const ICON_BUTTON = 44;
 const REVIEWS_PREVIEW_COUNT = 3;
@@ -59,7 +61,7 @@ export default function CompanyDetailScreen() {
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [logoError, setLogoError] = useState(false);
 
-  const { worker, services, isLoading: isProfileLoading } = useWorkerProfile(id || '');
+  const { worker, services, isLoading: isProfileLoading, failure, refetch } = useWorkerProfile(id || '');
   const { reviews, summary } = useWorkerReviews(id || '');
 
   const company: WorkerPublicProfile | null = useMemo(() => {
@@ -133,7 +135,7 @@ export default function CompanyDetailScreen() {
         accessibilityRole="button"
         accessibilityLabel="Go back"
       >
-        <ChevronLeftIcon size={24} color={colors.textPrimary} />
+        <ChevronLeftIcon size={24} color={colors.iconPrimary} />
       </Pressable>
       {company ? (
         <View style={styles.topBarRight}>
@@ -143,7 +145,7 @@ export default function CompanyDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel="Message agency"
           >
-            <ChatIcon size={22} color={colors.textPrimary} />
+            <ChatIcon size={22} color={colors.iconPrimary} />
           </Pressable>
           <Pressable
             onPress={handleShare}
@@ -151,7 +153,7 @@ export default function CompanyDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel="Share company profile"
           >
-            <ShareIcon size={22} color={colors.textPrimary} />
+            <ShareIcon size={22} color={colors.iconPrimary} />
           </Pressable>
         </View>
       ) : null}
@@ -169,16 +171,21 @@ export default function CompanyDetailScreen() {
   }
 
   if (!company) {
+    // Only a confirmed 404 means the company is gone; anything else (slow, offline, 5xx) is retryable.
+    const kind = failure ?? 'UNKNOWN';
+    const notFound = kind === 'NOT_FOUND';
+    const copy = profileLoadMessage(kind);
     return (
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <ThemedStatusBar />
         {renderTopBar()}
         <View style={styles.centered}>
           <EmptyState
-            title="Company not found"
-            subtitle="This service company is unavailable or has moved."
-            actionLabel="Browse all companies"
-            onAction={() => router.replace('/company' as any)}
+            type={notFound ? 'no-workers' : kind === 'OFFLINE' ? 'no-internet' : 'server-error'}
+            title={notFound ? 'Company not found' : copy.title}
+            subtitle={notFound ? 'This service company is unavailable or has moved.' : copy.description}
+            actionLabel={notFound ? 'Browse all companies' : 'Try again'}
+            onAction={() => (notFound ? router.replace('/company' as any) : refetch())}
           />
         </View>
       </SafeAreaView>
@@ -213,7 +220,7 @@ export default function CompanyDetailScreen() {
                 accessibilityIgnoresInvertColors
               />
             ) : (
-              <BuildingIcon size={26} color={colors.textMuted} />
+              <BuildingIcon size={26} color={colors.iconSecondary} />
             )}
           </View>
           <View style={styles.identityText}>
@@ -249,7 +256,7 @@ export default function CompanyDetailScreen() {
                 ) : null}
                 {city ? (
                   <View style={[styles.fact, styles.cityFact]}>
-                    <LocationIcon size={13} color={colors.textMuted} />
+                    <LocationIcon size={13} color={colors.iconSecondary} />
                     <Text style={styles.factText} numberOfLines={1}>
                       {city}
                     </Text>
@@ -304,27 +311,24 @@ export default function CompanyDetailScreen() {
           ) : (
             <Text style={styles.emptyText}>No services listed yet.</Text>
           )}
-
-          {/* Custom quote: secondary action closing the services list */}
-          <Pressable
-            style={({ pressed }) => [styles.customQuoteRow, pressed && styles.pressed]}
-            onPress={() =>
-              router.push({
-                pathname: '/custom-request/new' as any,
-                params: {
-                  workerId: company.id,
-                  categoryId: company.categories?.[0] || '',
-                  providerType: 'COMPANY',
-                },
-              })
-            }
-            accessibilityRole="button"
-            accessibilityLabel={`Request a custom quote from ${displayName}`}
-          >
-            <Text style={styles.customQuoteTitle}>Need something else? Request a custom quote</Text>
-            <ChevronRightIcon size={16} color={colors.primary} />
-          </Pressable>
         </View>
+
+        {/* ── Custom quote: the second way to hire, its own section right after the services ── */}
+        <CustomQuoteCard
+          providerName={displayName}
+          hasFixedServices={activeServices.length > 0}
+          onPress={() =>
+            router.push({
+              pathname: '/custom-request/new' as any,
+              params: {
+                workerId: company.id,
+                categoryId: company.categories?.[0] || '',
+                providerType: 'COMPANY',
+              },
+            })
+          }
+          style={styles.section}
+        />
 
         {/* ── Reviews (only when real reviews exist) ── */}
         {reviews.length > 0 ? (
@@ -417,7 +421,7 @@ const createStyles = ({ colors, companyTokens }: AppTheme) => StyleSheet.create(
   verifiedRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: layout.iconGapCompact,
     marginTop: 2,
   },
   verifiedText: {
@@ -453,22 +457,6 @@ const createStyles = ({ colors, companyTokens }: AppTheme) => StyleSheet.create(
   },
   section: {
     marginTop: 24,
-  },
-  customQuoteRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 48,
-    paddingVertical: 12,
-    gap: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: companyTokens.colors.borderSubtle,
-  },
-  customQuoteTitle: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    flex: 1,
-    fontSize: 13,
-    color: colors.primary,
   },
   sectionHeaderRow: {
     flexDirection: 'row',

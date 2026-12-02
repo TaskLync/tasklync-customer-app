@@ -14,7 +14,7 @@ import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme/use
 import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
 
 export default function BlockedWorkersScreen() {
-  const { colors, palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -58,7 +58,7 @@ export default function BlockedWorkersScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={22} color={colors.textPrimary} />
+          <ArrowLeftIcon size={22} color={colors.iconPrimary} />
         </TouchableOpacity>
 
         <Text style={styles.headerTitle} maxFontSizeMultiplier={1.3}>
@@ -70,7 +70,7 @@ export default function BlockedWorkersScreen() {
 
       {/* Privacy Notice Banner */}
       <View style={styles.infoStrip}>
-        <ShieldCheckIcon size={16} color={palette.gray600} style={styles.infoIcon} />
+        <ShieldCheckIcon size={16} color={colors.iconPrimary} style={styles.infoIcon} />
         <Text style={styles.infoStripText} maxFontSizeMultiplier={1.3}>
           Blocked workers cannot view your profile, contact you, or receive your booking requests.
         </Text>

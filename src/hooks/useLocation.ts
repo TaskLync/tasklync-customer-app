@@ -6,7 +6,7 @@ import { Coordinates } from '../types/location.types';
 import { Address } from '../types/address.types';
 import { validateServiceArea } from '../config/serviceArea.config';
 import { resolveCurrentAddress, addressMatchesLocation } from '../services/location/currentAddress';
-import { startLocationBootstrap } from '../services/location/locationBootstrap';
+import { startLocationBootstrap, refreshLocationIfNeeded } from '../services/location/locationBootstrap';
 
 export interface UseLocationOptions {
   autoFetch?: boolean;
@@ -53,52 +53,57 @@ export const useLocation = (options?: UseLocationOptions) => {
       setError(null);
 
       try {
-        const state = await locationService.checkLocationState();
-        store.setPermissionStatus(
-          state.status === 'granted' ? 'granted' : state.status === 'denied' ? 'denied' : 'undetermined'
-        );
-        store.setIsServicesEnabled(state.servicesEnabled);
-
-        if (!state.servicesEnabled) {
-          setError('Location services are turned off on your device.');
-          store.setIsLocating(false);
-          isFetchingRef.current = false;
-          return store.currentLocation;
+        if (!force) {
+          // Shared, deduplicated pipeline (permission read → instant OS-cached fix → fresh GPS fix +
+          // address resolution), all off the UI's critical path. It records permission & errors.
+          await startLocationBootstrap();
+          return useLocationStore.getState().currentLocation;
         }
+
+        const state = await locationService.checkLocationState();
+        store.applyPermissionState(state);
 
         if (!state.granted) {
           setError('Location permission has not been granted.');
-          store.setIsLocating(false);
-          isFetchingRef.current = false;
           return store.currentLocation;
         }
 
-        if (force) {
-          const freshResult = await locationService.acquireFreshGPSPosition();
-          if (freshResult.success) {
-            const coords: Coordinates = {
-              lat: freshResult.location.lat,
-              lng: freshResult.location.lng,
-            };
-            store.setLiveLocation(coords, {
-              accuracy: freshResult.location.accuracy,
-              timestamp: freshResult.location.timestamp,
-            });
-
-            // Resolve the readable address in the background without blocking acquisition
-            void resolveCurrentAddress(coords);
-
-            return coords;
-          } else {
-            setError(freshResult.error.userMessage);
-            return null;
-          }
+        if (!state.servicesEnabled) {
+          setError('Location services are turned off on your device.');
+          store.setLocationError('SERVICES_DISABLED');
+          return store.currentLocation;
         }
 
-        // Shared, deduplicated pipeline: instant OS-cached fix (flagged as cached, not live), then a
-        // fresh GPS fix + address resolution, all off the UI's critical path.
-        await startLocationBootstrap();
-        return useLocationStore.getState().currentLocation;
+        store.setLocationError(null);
+        const freshResult = await locationService.acquireFreshGPSPosition();
+        if (freshResult.success) {
+          const coords: Coordinates = {
+            lat: freshResult.location.lat,
+            lng: freshResult.location.lng,
+          };
+          store.setLiveLocation(coords, {
+            accuracy: freshResult.location.accuracy,
+            timestamp: freshResult.location.timestamp,
+          });
+
+          // Resolve the readable address in the background without blocking acquisition
+          void resolveCurrentAddress(coords);
+
+          return coords;
+        }
+        setError(freshResult.error.userMessage);
+        const code = freshResult.error.code;
+        if (code === 'PERMISSION_DENIED' || code === 'PERMISSION_BLOCKED') {
+          store.applyPermissionState(await locationService.checkLocationState());
+        } else {
+          store.setLocationError(
+            code === 'SERVICES_DISABLED' || code === 'TIMEOUT' || code === 'LOW_ACCURACY' ||
+              code === 'APPROXIMATE_PERMISSION' || code === 'MOCK_DETECTED'
+              ? code
+              : 'UNKNOWN'
+          );
+        }
+        return null;
       } catch (err: any) {
         console.warn('[useLocation] Failed to fetch position:', err);
         setError(err?.message || "Couldn't get your location");
@@ -119,11 +124,7 @@ export const useLocation = (options?: UseLocationOptions) => {
    */
   const requestLocation = useCallback(async (): Promise<LocationPermissionState> => {
     const result = await locationService.requestPermission();
-    const store = useLocationStore.getState();
-    store.setPermissionStatus(
-      result.status === 'granted' ? 'granted' : result.status === 'denied' ? 'denied' : 'undetermined'
-    );
-    store.setIsServicesEnabled(result.servicesEnabled);
+    useLocationStore.getState().applyPermissionState(result);
 
     if (result.granted && result.servicesEnabled) {
       await getCurrentPosition(true);
@@ -208,56 +209,46 @@ export const useLocation = (options?: UseLocationOptions) => {
     void resolveCurrentAddress({ lat: gpsLat, lng: gpsLng });
   }, [autoFetch, locationMode, gpsLat, gpsLng]);
 
-  // Mount effect & AppState change listener
+  // Mount: read the real OS permission once (deduplicated across instances), and — for the instance
+  // that owns fetching — start the location pipeline. Only owning instances listen for foreground:
+  // every return to the app re-reads permission/GPS (Settings changes, revocation, GPS toggled) and
+  // refreshes the position when it is missing, just recovered, failed or old.
   useEffect(() => {
     let isMounted = true;
 
-    const checkAndSync = async (isInitial = false) => {
-      if (!isMounted) return;
-      try {
-        const state = await locationService.checkLocationState();
-        if (!isMounted) return;
-
-        const store = useLocationStore.getState();
-        store.setPermissionStatus(
-          state.status === 'granted' ? 'granted' : state.status === 'denied' ? 'denied' : 'undetermined'
-        );
-        store.setIsServicesEnabled(state.servicesEnabled);
-
-        // Only auto-fetch GPS if mode is 'gps', autoFetch is enabled, and permission is granted
-        if (autoFetch && store.locationMode === 'gps' && state.granted && state.servicesEnabled) {
-          if (isInitial && !hasAutoFetchedRef.current) {
-            hasAutoFetchedRef.current = true;
-            await getCurrentPosition(false);
-          } else if (!isInitial && (!store.currentLocation || store.permissionStatus !== 'granted' || !store.isServicesEnabled)) {
-            // (`store` is the snapshot from before this check, so these are the OLD values)
-            // Back from Settings after enabling GPS / granting permission: locate now instead of
-            // leaving the home screen without a position. Deduplicated by the bootstrap.
-            await getCurrentPosition(false);
-          }
-        }
-      } catch (err) {
-        console.warn('[useLocation] Check error:', err);
+    if (autoFetch && !hasAutoFetchedRef.current) {
+      hasAutoFetchedRef.current = true;
+      if (useLocationStore.getState().locationMode === 'gps') {
+        void startLocationBootstrap(); // reads + records permission itself
+      } else {
+        void locationService.checkLocationState().then((s) => {
+          if (isMounted) useLocationStore.getState().applyPermissionState(s);
+        });
       }
-    };
+    } else if (!useLocationStore.getState().permissionChecked) {
+      void locationService.checkLocationState().then((s) => {
+        if (isMounted) useLocationStore.getState().applyPermissionState(s);
+      });
+    }
 
-    checkAndSync(true);
+    if (!autoFetch) {
+      return () => {
+        isMounted = false;
+      };
+    }
 
-    const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
-      if (nextAppState === 'active') {
-        const store = useLocationStore.getState();
-        // Only re-check on foreground if permission was not granted or location is missing
-        if (store.locationMode === 'gps' && (store.permissionStatus !== 'granted' || !store.isServicesEnabled || !store.currentLocation)) {
-          checkAndSync(false);
-        }
-      }
+    let lastState: AppStateStatus = AppState.currentState;
+    const subscription = AppState.addEventListener('change', (next: AppStateStatus) => {
+      const resumed = next === 'active' && lastState !== 'active';
+      lastState = next;
+      if (resumed && isMounted) void refreshLocationIfNeeded();
     });
 
     return () => {
       isMounted = false;
       subscription.remove();
     };
-  }, [autoFetch, getCurrentPosition]);
+  }, [autoFetch]);
 
   const serviceAreaValidation = activeCoordinates
     ? validateServiceArea(activeCoordinates)

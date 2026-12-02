@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { View, Text, Pressable, ScrollView, StyleSheet, KeyboardAvoidingView, Keyboard, Platform } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -25,7 +25,6 @@ import { SummaryWorkerRow } from '../../src/components/booking/summary/SummaryWo
 import { SummaryServicesList } from '../../src/components/booking/summary/SummaryServicesList';
 import { SummaryScheduleRow } from '../../src/components/booking/summary/SummaryScheduleRow';
 import { SummaryAddressRow } from '../../src/components/booking/summary/SummaryAddressRow';
-import { DescriptionInput } from '../../src/components/booking/summary/DescriptionInput';
 import { BookingPriceSummary } from '../../src/components/booking/BookingPriceSummary';
 import { SummarySectionCard } from '../../src/components/booking/summary/SummarySectionCard';
 import { CheckoutOffersSection } from '../../src/components/offers/CheckoutOffersSection';
@@ -43,21 +42,16 @@ import type { BookingDetails } from '../../src/types/booking.types';
 export default function SummaryScreen() {
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
-  const insets = useSafeAreaInsets();
 
   // Stores
   const cartItems = useCartStore((s) => s.items);
   const cartWorker = useCartStore((s) => s.worker);
   const clearCart = useCartStore((s) => s.clearCart);
 
-  const {
-    selectedDate,
-    selectedTimeSlot,
-    address,
-    note,
-    setNote,
-    hydrate,
-  } = useBookingDraftStore();
+  const selectedDate = useBookingDraftStore((s) => s.selectedDate);
+  const selectedTimeSlot = useBookingDraftStore((s) => s.selectedTimeSlot);
+  const address = useBookingDraftStore((s) => s.address);
+  const hydrate = useBookingDraftStore((s) => s.hydrate);
 
   useEffect(() => {
     hydrate();
@@ -99,12 +93,61 @@ export default function SummaryScreen() {
       })
     : [];
 
+  // ── Keyboard: keep the promo code field above the keyboard ───────────────────────────
+  // Root cause of the field being hidden: Expo SDK 57 runs Android edge-to-edge, where the window is NOT
+  // resized for the keyboard (softwareKeyboardLayoutMode 'resize' has no effect), and this screen's
+  // KeyboardAvoidingView had behavior=undefined on Android, so nothing moved. The footer was also
+  // overlaid (position absolute) on the bottom of the form. Now: one KeyboardAvoidingView with 'padding'
+  // on both platforms shrinks [scroll + footer]; the footer is in the flow (sits on the keyboard); and the
+  // field is revealed from layout events only (focus, visible-area resize, field block resize).
   const scrollRef = useRef<ScrollView>(null);
-  const promoY = useRef(0);
-  const scrollToPromo = () => {
-    // Wait for the keyboard to start opening, then bring the field above it.
-    setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, promoY.current - 24), animated: true }), 120);
-  };
+  const scrollY = useRef(0);
+  const viewportH = useRef(0);
+  const promoSectionY = useRef(0);
+  const promoField = useRef({ y: 0, height: 0 }); // field block, relative to the promo section
+  const promoFocused = useRef(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardVisible(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  /**
+   * Smallest scroll that shows the whole field block (label, input + Apply, its message) with some air.
+   * No scroll at all when it is already fully visible.
+   */
+  const revealPromoField = useCallback(() => {
+    if (!promoFocused.current || viewportH.current <= 0) return;
+    const top = promoSectionY.current + promoField.current.y;
+    const bottom = top + promoField.current.height;
+    const gap = 16;
+    const minY = bottom + gap - viewportH.current; // block bottom just above the visible bottom (the keyboard / footer)
+    const maxY = top - gap;                         // block top just below the visible top
+    const current = scrollY.current;
+    const target = minY > maxY ? maxY : Math.min(Math.max(current, minY), maxY);
+    if (Math.abs(target - current) > 1) {
+      scrollRef.current?.scrollTo({ y: Math.max(0, target), animated: true });
+    }
+  }, []);
+
+  const onPromoFocus = useCallback(() => {
+    promoFocused.current = true;
+    // Keyboard already open: reveal now. Otherwise the visible-area resize that follows triggers it.
+    revealPromoField();
+  }, [revealPromoField]);
+  const onPromoBlur = useCallback(() => {
+    promoFocused.current = false;
+  }, []);
+
+  /** Bring the promo section into view without focusing it (e.g. after the server dropped a code). */
+  const scrollToPromo = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: Math.max(0, promoSectionY.current - 16), animated: true });
+  }, []);
 
   // COD only: the Payment screen is bypassed (kept in code, no longer reached). What it did on "pay" happens here:
   // record COD for the booking, then finish checkout and show Success.
@@ -221,7 +264,7 @@ export default function SummaryScreen() {
     }
   };
 
-  // Back to the calendar. Everything else the customer entered (address, note, services, coupon) stays.
+  // Back to the calendar. Everything else the customer entered (address, services, coupon) stays.
   const backToSchedule = (dropSlot: boolean) => {
     setIssue(null);
     if (cartWorker?.id) invalidateAvailability(cartWorker.id);
@@ -261,10 +304,13 @@ export default function SummaryScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <ThemedStatusBar />
-      {/* Android resizes the window itself (softwareKeyboardLayoutMode: 'resize'); iOS needs the padding. */}
+      {/* One keyboard-avoiding column: [header, progress, scroll, footer]. 'padding' on both platforms (Android
+          edge-to-edge does not resize the window). Offset 0: this view is measured from the SafeAreaView,
+          which starts at the top of the window with the status-bar inset applied as padding. */}
       <KeyboardAvoidingView
         style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
+        keyboardVerticalOffset={0}
       >
         {/* Screen Header */}
         <ScheduleHeader
@@ -281,7 +327,17 @@ export default function SummaryScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          // The summary stays scrollable with the keyboard open (Android: drag does not close it).
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
+          scrollEventThrottle={32}
+          onScroll={(e) => {
+            scrollY.current = e.nativeEvent.contentOffset.y;
+          }}
+          onLayout={(e) => {
+            // The visible height changes when the keyboard opens or closes.
+            viewportH.current = e.nativeEvent.layout.height;
+            revealPromoField();
+          }}
         >
           {/* 1. Worker Identity Row */}
           <SummaryWorkerRow worker={cartWorker} />
@@ -298,26 +354,33 @@ export default function SummaryScreen() {
           {/* 4. Delivery Address Row */}
           <SummaryAddressRow address={address} />
 
-          {/* 5. Collapsed Special Instructions Note */}
-          <DescriptionInput value={note} onChangeText={setNote} />
-
           {/* The one in-content divider: booking details above, payment below. */}
           <View style={styles.groupDivider} />
 
-          {/* 6. Offers: automatic worker offer, usable coupons (Apply), typed code (not offered for custom-quote pricing) */}
+          {/* 5. Promo code + offers (not offered for custom-quote pricing) */}
           {!isQuotePricing && quoteParams && (
-            <View onLayout={(e) => { promoY.current = e.nativeEvent.layout.y; }}>
+            <View
+              onLayout={(e) => {
+                promoSectionY.current = e.nativeEvent.layout.y;
+                revealPromoField();
+              }}
+            >
               <CheckoutOffersSection
                 offers={checkout.offers}
                 isLoading={checkout.isLoading}
                 promo={promo}
                 workerName={cartWorker?.name}
-                onFocusField={scrollToPromo}
+                onFocusField={onPromoFocus}
+                onBlurField={onPromoBlur}
+                onFieldLayout={(frame) => {
+                  promoField.current = frame;
+                  revealPromoField(); // e.g. an error message appeared under the field
+                }}
               />
             </View>
           )}
 
-          {/* 7. Pricing Summary Breakdown */}
+          {/* 6. Pricing Summary Breakdown */}
           <SummarySectionCard title="Price details">
             {checkout.isError && !checkout.offers ? (
               <View style={styles.priceError}>
@@ -342,8 +405,6 @@ export default function SummaryScreen() {
             )}
           </SummarySectionCard>
 
-          {/* Bottom Spacer for Sticky Footer (the content gap above it adds 32) */}
-          <View style={{ height: 80 + insets.bottom }} />
         </ScrollView>
 
         {/* Sticky Primary Confirmation Footer CTA */}
@@ -355,6 +416,8 @@ export default function SummaryScreen() {
           loading={isLoading || isPaying}
           onPress={handleConfirmBooking}
           accessibilityLabel={`Confirm booking for total Rs. ${displayTotal.toLocaleString()}`}
+          placement="inline"
+          keyboardVisible={keyboardVisible}
         />
       </KeyboardAvoidingView>
 
@@ -390,6 +453,8 @@ const createStyles = ({ palette, colors }: AppTheme) => StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 20,
     paddingTop: 16,
+    // The footer is now below the ScrollView (not overlaid): the content only needs air at its end.
+    paddingBottom: 24,
     gap: 32,
   },
   groupDivider: {

@@ -78,7 +78,7 @@ export const AddressCard: React.FC<AddressCardProps> = ({
         >
           <IconComponent
             size={20}
-            color={isSelectionMode && isSelected ? colors.primaryDark : palette.gray600}
+            color={isSelectionMode && isSelected ? colors.primaryDark : colors.iconPrimary}
             strokeWidth={2.2}
           />
         </View>

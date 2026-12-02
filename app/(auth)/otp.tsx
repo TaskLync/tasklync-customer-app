@@ -215,7 +215,7 @@ export default function OTPScreen() {
           <Animated.View style={[styles.content, entranceStyle]}>
             {/* 2. Icon tile: flat neutral surface, no glow, no ring */}
             <View style={styles.iconTile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <ShieldCheckIcon size={TILE_ICON_SIZE} color={colors.iconSubtle} strokeWidth={TILE_ICON_STROKE} />
+              <ShieldCheckIcon size={TILE_ICON_SIZE} color={colors.iconPrimary} strokeWidth={TILE_ICON_STROKE} />
             </View>
 
             {/* 3-4. Heading and destination */}

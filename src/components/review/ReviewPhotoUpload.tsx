@@ -143,8 +143,8 @@ export const ReviewPhotoUpload: React.FC<ReviewPhotoUploadProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Take a photo with camera"
               >
-                <View style={[styles.optionIconCircle, { backgroundColor: palette.green50 }]}>
-                  <CameraIcon size={20} color={colors.primary} strokeWidth={2.2} />
+                <View style={[styles.optionIconCircle, { backgroundColor: colors.iconSurface }]}>
+                  <CameraIcon size={20} color={colors.iconPrimary} strokeWidth={2.2} />
                 </View>
                 <View style={styles.optionTextWrap}>
                   <Text style={styles.optionLabel}>Take Photo</Text>
@@ -159,7 +159,7 @@ export const ReviewPhotoUpload: React.FC<ReviewPhotoUploadProps> = ({
                 accessibilityLabel="Choose from photo library"
               >
                 <View style={[styles.optionIconCircle, { backgroundColor: palette.gray100 }]}>
-                  <ImageIcon size={20} color={colors.textPrimary} strokeWidth={2.2} />
+                  <ImageIcon size={20} color={colors.iconPrimary} strokeWidth={2.2} />
                 </View>
                 <View style={styles.optionTextWrap}>
                   <Text style={styles.optionLabel}>Photo Library</Text>

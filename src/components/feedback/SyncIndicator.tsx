@@ -34,7 +34,7 @@ const PILL_HEIGHT = NETWORK_CONFIG.SYNC_PILL_HEIGHT; // 28px
  */
 export const SyncIndicator: React.FC<SyncIndicatorProps> = React.memo(
   ({ syncState, isOffline }) => {
-    const { palette } = useAppTheme();
+    const { colors, palette } = useAppTheme();
     const styles = useThemedStyles(createStyles);
     const insets = useSafeAreaInsets();
     const [visible, setVisible] = useState<boolean>(false);
@@ -141,7 +141,7 @@ export const SyncIndicator: React.FC<SyncIndicatorProps> = React.memo(
             <CheckIcon size={12} color={palette.green700} strokeWidth={2.5} style={styles.icon} />
           ) : (
             <Animated.View style={[styles.icon, iconRotationStyle]}>
-              <RefreshIcon size={12} color={palette.gray600} strokeWidth={2.2} />
+              <RefreshIcon size={12} color={colors.iconPrimary} strokeWidth={2.2} />
             </Animated.View>
           )}
           <Text

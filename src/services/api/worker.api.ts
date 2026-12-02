@@ -25,9 +25,12 @@ export const workerApi = {
    * Geofenced proximity search for workers
    */
   getNearbyWorkers: async (
-    params: NearbyWorkersParams
+    params: NearbyWorkersParams,
+    /** Cancels the request when the caller no longer needs it (React Query passes this per query). */
+    signal?: AbortSignal
   ): Promise<{ workers: WorkerNearby[]; total: number; page: number; hasMore: boolean }> => {
     const response = await apiClient.get<ApiResponse<any>>('/workers/nearby', {
+      ...(signal ? { signal } : {}),
       params: {
         lat: params.lat,
         lng: params.lng,

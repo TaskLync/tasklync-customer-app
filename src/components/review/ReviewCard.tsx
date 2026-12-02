@@ -52,7 +52,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
   allowReport = true,
   style,
 }) => {
-  const { palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const [isExpanded, setIsExpanded] = useState(false);
   const [lineCount, setLineCount] = useState(0);
@@ -149,7 +149,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Report review"
             >
-              <FlagIcon size={13} color={palette.gray400} />
+              <FlagIcon size={13} color={colors.iconSecondary} />
             </Pressable>
           ) : undefined
         }

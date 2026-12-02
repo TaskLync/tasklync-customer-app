@@ -8,7 +8,7 @@ import {
   Text,
 } from 'react-native';
 import { CloseIcon, EditIcon, SearchIcon } from '../ui/Icon/icons';
-import { fontFamily, radius, fontSize, shadows } from '../../design';
+import { fontFamily, radius, fontSize, shadows, layout } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 export interface AddressSearchInputProps {
@@ -47,7 +47,7 @@ export const AddressSearchInput: React.FC<AddressSearchInputProps> = ({
     <View style={styles.container}>
       {/* Search Input Bar */}
       <View style={styles.searchBar}>
-        <SearchIcon size={18} color={palette.gray500} strokeWidth={2.2} />
+        <SearchIcon size={18} color={colors.iconSecondary} strokeWidth={2.2} />
 
         <TextInput
           ref={inputRef}
@@ -83,7 +83,7 @@ export const AddressSearchInput: React.FC<AddressSearchInputProps> = ({
             accessibilityLabel="Clear search text"
           >
             <View style={styles.clearCircle}>
-              <CloseIcon size={13} color={palette.gray600} strokeWidth={2.5} />
+              <CloseIcon size={13} color={colors.iconPrimary} strokeWidth={2.5} />
             </View>
           </Pressable>
         )}
@@ -149,7 +149,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-end',
-    gap: 4,
+    gap: layout.iconGapCompact,
     marginTop: 6,
     paddingHorizontal: 8,
     paddingVertical: 2,

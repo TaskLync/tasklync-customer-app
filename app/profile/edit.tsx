@@ -31,7 +31,7 @@ import { showAlert } from '../../src/components/feedback/AppAlert';
  * - Immediate auto-persisting segmented preference toggles
  */
 export default function EditProfileScreen() {
-  const { colors, palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -156,7 +156,7 @@ export default function EditProfileScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <ArrowLeftIcon size={22} color={colors.textPrimary} />
+            <ArrowLeftIcon size={22} color={colors.iconPrimary} />
           </TouchableOpacity>
 
           <Text style={styles.headerTitle}>Edit Profile</Text>
@@ -239,7 +239,7 @@ export default function EditProfileScreen() {
             <View style={styles.inputGroup}>
               <View style={styles.labelWithLock}>
                 <Text style={styles.inputLabel}>Phone Number</Text>
-                <LockIcon size={12} color={colors.textMuted} />
+                <LockIcon size={12} color={colors.iconSecondary} />
               </View>
               <View style={styles.disabledInput}>
                 <Text style={styles.disabledInputText}>{user?.phone || '+92 300 0000000'}</Text>
@@ -315,7 +315,7 @@ export default function EditProfileScreen() {
                 style={styles.sheetCloseBtn}
                 onPress={() => setPhotoSheetVisible(false)}
               >
-                <CloseIcon size={20} color={colors.textSecondary} />
+                <CloseIcon size={20} color={colors.iconSecondary} />
               </TouchableOpacity>
             </View>
 
@@ -325,7 +325,7 @@ export default function EditProfileScreen() {
               onPress={() => handlePickPhoto('camera')}
             >
               <View style={styles.optionIconCircle}>
-                <CameraIcon size={20} color={colors.primaryDark} />
+                <CameraIcon size={20} color={colors.iconPrimary} />
               </View>
               <View style={styles.optionTextCol}>
                 <Text style={styles.optionTitle}>Take New Photo</Text>
@@ -339,7 +339,7 @@ export default function EditProfileScreen() {
               onPress={() => handlePickPhoto('gallery')}
             >
               <View style={styles.optionIconCircle}>
-                <ImageIcon size={20} color={palette.infoDark} />
+                <ImageIcon size={20} color={colors.iconPrimary} />
               </View>
               <View style={styles.optionTextCol}>
                 <Text style={styles.optionTitle}>Choose from Library</Text>
@@ -521,7 +521,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: palette.gray100,
+    backgroundColor: colors.iconSurface,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.md,

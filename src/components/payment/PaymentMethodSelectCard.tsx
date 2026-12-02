@@ -29,7 +29,7 @@ export const PaymentMethodSelectCard: React.FC<PaymentMethodSelectCardProps> = (
       >
         {/* Left Icon */}
         <View style={styles.iconContainer}>
-          <CashIcon size={22} color={colors.primaryDark} strokeWidth={2} />
+          <CashIcon size={22} color={colors.iconPrimary} strokeWidth={2} />
         </View>
 
         {/* Center Details */}

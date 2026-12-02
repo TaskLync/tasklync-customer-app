@@ -37,7 +37,7 @@ export const AddNewAddressRow: React.FC<AddNewAddressRowProps> = ({ onAdd, onPre
         <Text style={styles.titleText}>Add new address</Text>
       </View>
 
-      <ChevronRightIcon size={18} color={colors.textMuted} strokeWidth={2} />
+      <ChevronRightIcon size={18} color={colors.iconSecondary} strokeWidth={2} />
     </Pressable>
   );
 };

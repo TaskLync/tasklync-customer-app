@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, RefreshControl, ActivityIndicator, Linking } from 'react-native';
+import { View, Text, StyleSheet, Pressable, RefreshControl, ActivityIndicator } from 'react-native';
+import { openAppSettings } from '../../src/utils/openAppSettings';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
@@ -70,7 +71,7 @@ export default function NotificationsScreen() {
         await register();
       }
     } else {
-      Linking.openSettings().catch(() => {});
+      openAppSettings("Allow notifications for this site in your browser's site settings, then try again.");
     }
   }, [isUndetermined, canAskAgain, request, register]);
 
@@ -133,7 +134,7 @@ export default function NotificationsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={22} color={colors.textPrimary} strokeWidth={2} />
+          <ArrowLeftIcon size={22} color={colors.iconPrimary} strokeWidth={2} />
         </Pressable>
 
         <View style={styles.titleContainer} pointerEvents="none">
@@ -204,7 +205,7 @@ export default function NotificationsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Turn on push notifications"
         >
-          <BellOffIcon size={18} color={colors.textSecondary} strokeWidth={1.9} />
+          <BellOffIcon size={18} color={colors.iconSecondary} strokeWidth={1.9} />
           <View style={styles.permissionTextCol}>
             <Text style={styles.permissionTitle} maxFontSizeMultiplier={1.3}>
               Push notifications are off
@@ -213,7 +214,7 @@ export default function NotificationsScreen() {
               Turn them on to get booking updates and messages.
             </Text>
           </View>
-          <ChevronRightIcon size={16} color={colors.textMuted} />
+          <ChevronRightIcon size={16} color={colors.iconSecondary} />
         </Pressable>
       )}
 

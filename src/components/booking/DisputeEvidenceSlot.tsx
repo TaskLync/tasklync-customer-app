@@ -57,7 +57,7 @@ export const DisputeEvidenceSlot: React.FC<DisputeEvidenceSlotProps> = ({
           accessibilityLabel={`Add photo evidence slot ${index + 1}`}
         >
           <View style={styles.plusCircle}>
-            <PlusIcon size={20} color={colors.primaryDark} strokeWidth={2.4} />
+            <PlusIcon size={20} color={colors.iconPrimary} strokeWidth={2.4} />
           </View>
           <Text style={styles.addText}>Add Photo</Text>
         </Pressable>

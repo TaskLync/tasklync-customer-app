@@ -34,7 +34,7 @@ export const ProviderTypeFilterChips: React.FC<ProviderTypeFilterChipsProps> = (
       >
         <SparklesIcon
           size={13}
-          color={selected === 'ALL' ? colors.textPrimary : colors.textSecondary}
+          color={selected === 'ALL' ? colors.iconPrimary : colors.iconSecondary}
         />
         <Text
           style={[
@@ -58,7 +58,7 @@ export const ProviderTypeFilterChips: React.FC<ProviderTypeFilterChipsProps> = (
       >
         <UserIcon
           size={13}
-          color={selected === 'INDIVIDUAL' ? colors.textPrimary : colors.textSecondary}
+          color={selected === 'INDIVIDUAL' ? colors.iconPrimary : colors.iconSecondary}
         />
         <Text
           style={[
@@ -82,7 +82,7 @@ export const ProviderTypeFilterChips: React.FC<ProviderTypeFilterChipsProps> = (
       >
         <BuildingIcon
           size={13}
-          color={selected === 'COMPANY' ? colors.textPrimary : colors.textSecondary}
+          color={selected === 'COMPANY' ? colors.iconPrimary : colors.iconSecondary}
         />
         <Text
           style={[

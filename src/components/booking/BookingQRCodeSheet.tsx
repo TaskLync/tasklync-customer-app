@@ -75,7 +75,7 @@ export const BookingQRCodeSheet: React.FC<BookingQRCodeSheetProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Close QR Code sheet"
           >
-            <CloseIcon size={18} color={colors.textSecondary} />
+            <CloseIcon size={18} color={colors.iconSecondary} />
           </Pressable>
         </View>
 
@@ -153,7 +153,7 @@ export const BookingQRCodeSheet: React.FC<BookingQRCodeSheetProps> = ({
         {Boolean(svgData) && !isExpired && (
           <View style={styles.timerRow}>
             <View style={styles.inlineRow}>
-              <ClockIcon size={13} color={colors.textMuted} />
+              <ClockIcon size={13} color={colors.iconSecondary} />
               <Text style={styles.timerText}>
                 Valid for {formatRemainingTime(remainingSeconds)}
               </Text>
@@ -172,7 +172,7 @@ export const BookingQRCodeSheet: React.FC<BookingQRCodeSheetProps> = ({
               {isRefetching ? (
                 <ActivityIndicator size="small" color={colors.textSecondary} />
               ) : (
-                <RefreshIcon size={13} color={colors.textSecondary} />
+                <RefreshIcon size={13} color={colors.iconSecondary} />
               )}
               <Text style={styles.refreshLinkText}>Refresh</Text>
             </Pressable>
@@ -181,7 +181,7 @@ export const BookingQRCodeSheet: React.FC<BookingQRCodeSheetProps> = ({
 
         {/* Privacy note */}
         <View style={styles.securityRow}>
-          <ShieldCheckIcon size={14} color={colors.textMuted} strokeWidth={2} />
+          <ShieldCheckIcon size={14} color={colors.iconSecondary} strokeWidth={2} />
           <Text style={styles.securityText}>
             Single-use code · your phone number stays private
           </Text>

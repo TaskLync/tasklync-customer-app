@@ -49,7 +49,7 @@ export const ArchivedBanner = React.memo(function ArchivedBanner({
       ]}
     >
       <View style={styles.content}>
-        <LockIcon size={15} color={colors.textMuted} strokeWidth={2} style={styles.icon} />
+        <LockIcon size={15} color={colors.iconSecondary} strokeWidth={2} style={styles.icon} />
         <Text style={styles.text}>{getNotice()}</Text>
       </View>
     </View>

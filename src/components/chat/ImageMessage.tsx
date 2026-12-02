@@ -1,13 +1,6 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import {
-  View,
-  StyleSheet,
-  Pressable,
-  Text,
-  Modal,
-  StatusBar,
-} from 'react-native';
-import { Image } from 'expo-image';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { View, StyleSheet, Pressable, Text } from 'react-native';
+import { Image, type ImageLoadEventData } from 'expo-image';
 import Svg, { Circle } from 'react-native-svg';
 import Animated, {
   useSharedValue,
@@ -15,9 +8,10 @@ import Animated, {
   withTiming,
   Easing,
 } from 'react-native-reanimated';
-import { CloseIcon, RetryIcon } from '../ui/Icon/icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { RetryIcon } from '../ui/Icon/icons';
 import { Message } from '../../types/chat.types';
+import { chatPreviewBox, chatPreviewUrl, measuredImageSizes, readImageDimensions } from '../../utils/chatImage';
+import { ChatImageViewer } from './ChatImageViewer';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -44,8 +38,13 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
  * - Sender immediate local rendering (zero flicker)
  * - Fitts's Law: 48px centered circular tap target for failed upload recovery
  * - Peak-End Rule / Zero Anxiety: Failed upload never disappears; stays in thread
- * - Fullscreen Modal Image Viewer on tap of sent image
+ * - TRUE aspect ratio (metadata width/height, or measured on load): never cropped, never stretched
+ * - Lightweight aspect-preserving preview variant in the bubble; the full-screen viewer (zoom / pan /
+ *   save to gallery) always loads the ORIGINAL
  */
+
+/** Frame used only until the size of an older (metadata-less) image is known. */
+const UNKNOWN_FRAME = { width: 220, height: 165, letterbox: true };
 export const ImageMessage = React.memo(function ImageMessage({
   message,
   progress = 0,
@@ -55,12 +54,38 @@ export const ImageMessage = React.memo(function ImageMessage({
 }: ImageMessageProps) {
   const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
-  const insets = useSafeAreaInsets();
   const [isViewerVisible, setIsViewerVisible] = useState<boolean>(false);
 
   const isUploading = message.status === 'sending';
   const isFailed = message.status === 'failed';
+  // ORIGINAL first (viewer / download); the thumbnail is only a last resort for legacy rows.
   const imageUri = message.media_url || message.media_thumbnail_url || '';
+
+  const previewUri = useMemo(() => chatPreviewUrl(imageUri), [imageUri]);
+  const [useOriginal, setUseOriginal] = useState(false);
+  const bubbleSource = useOriginal ? imageUri : previewUri;
+
+  const metadataSize = readImageDimensions(message.metadata as Record<string, unknown> | undefined);
+  const [measured, setMeasured] = useState(() => measuredImageSizes.get(imageUri));
+  const size = metadataSize ?? measured;
+  const frame = size ? chatPreviewBox(size.width, size.height) : UNKNOWN_FRAME;
+
+  const handleLoad = useCallback(
+    (e: ImageLoadEventData) => {
+      if (metadataSize) return;
+      const { width: w, height: h } = e.source;
+      if (w > 0 && h > 0) {
+        measuredImageSizes.set(imageUri, { width: w, height: h });
+        setMeasured({ width: w, height: h });
+      }
+    },
+    [imageUri, metadataSize],
+  );
+
+  const handleError = useCallback(() => {
+    // Preview variant unavailable: fall back to the original.
+    if (!useOriginal && previewUri !== imageUri) setUseOriginal(true);
+  }, [useOriginal, previewUri, imageUri]);
 
   // Progress animation (0 to 1) - linear easing matching real upload progress
   const animatedProgress = useSharedValue(progress / 100);
@@ -101,17 +126,22 @@ export const ImageMessage = React.memo(function ImageMessage({
         <Pressable
           onPress={handleImagePress}
           disabled={isUploading || isFailed}
-          style={styles.imagePressable}
+          style={[styles.imagePressable, { width: frame.width, height: frame.height }]}
           accessibilityRole="imagebutton"
           accessibilityLabel={isUploading ? "Uploading photo" : isFailed ? "Photo failed to upload, tap to retry" : "Chat photo, tap to view full screen"}
         >
           <Image
-            source={{ uri: imageUri }}
+            source={{ uri: bubbleSource }}
             style={styles.image}
-            contentFit="cover"
+            // The frame already has the image's aspect ratio, so "contain" fills it exactly; in a letterbox
+            // frame (extreme panorama / long screenshot) the whole image stays visible. Never crop or stretch.
+            contentFit="contain"
             transition={200}
             placeholder={{ blurhash: 'L6PZfSi_.AyE_3t7t7R**0o#DgR4' }}
             cachePolicy="memory-disk"
+            recyclingKey={imageUri}
+            onLoad={handleLoad}
+            onError={handleError}
           />
 
           {/* Uploading Progress Ring Overlay */}
@@ -169,40 +199,17 @@ export const ImageMessage = React.memo(function ImageMessage({
         </Pressable>
       </View>
 
-      {/* Fullscreen Image Viewer Modal */}
-      <Modal
-        visible={isViewerVisible}
-        transparent={false}
-        animationType="fade"
-        onRequestClose={() => setIsViewerVisible(false)}
-      >
-        <StatusBar barStyle="light-content" backgroundColor={colors.black} />
-        <View style={styles.viewerContainer}>
-          {/* Close Button Header with Safe Area Insets */}
-          <View style={[styles.viewerHeader, { paddingTop: Math.max(insets.top, 16) }]}>
-            <Pressable
-              style={styles.closeButton}
-              onPress={() => setIsViewerVisible(false)}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              accessibilityRole="button"
-              accessibilityLabel="Close photo viewer"
-            >
-              <CloseIcon size={24} color={colors.pureWhite} strokeWidth={2.5} />
-            </Pressable>
-          </View>
-
-          {/* Full Screen Image Presentation */}
-          <View style={styles.viewerImageWrapper}>
-            <Image
-              source={{ uri: imageUri }}
-              style={styles.fullscreenImage}
-              contentFit="contain"
-              transition={200}
-              placeholder={{ blurhash: 'L6PZfSi_.AyE_3t7t7R**0o#DgR4' }}
-            />
-          </View>
-        </View>
-      </Modal>
+      {/* Full-screen viewer: ORIGINAL image, contain, pinch / double-tap zoom, pan, save to gallery */}
+      {isViewerVisible && (
+        <ChatImageViewer
+          visible={isViewerVisible}
+          uri={imageUri}
+          previewUri={bubbleSource}
+          width={size?.width}
+          height={size?.height}
+          onClose={() => setIsViewerVisible(false)}
+        />
+      )}
     </>
   );
 });
@@ -215,8 +222,7 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   },
   imagePressable: {
     position: 'relative',
-    width: 220,
-    height: 165,
+    // width / height come from the image's true aspect ratio (chatPreviewBox)
     borderRadius: 14,
     overflow: 'hidden',
   },
@@ -275,35 +281,5 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     textShadowColor: 'rgba(0, 0, 0, 0.4)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
-  },
-  viewerContainer: {
-    flex: 1,
-    backgroundColor: colors.black,
-  },
-  viewerHeader: {
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    zIndex: 10,
-  },
-  closeButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  viewerImageWrapper: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-    paddingBottom: 24,
-  },
-  fullscreenImage: {
-    width: '100%',
-    height: '100%',
   },
 });

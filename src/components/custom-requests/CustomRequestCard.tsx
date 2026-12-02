@@ -73,7 +73,7 @@ export const CustomRequestCard = React.memo(function CustomRequestCard({ request
 
       <View style={styles.bottomRow}>
         <View style={styles.date}>
-          <CalendarDaysIcon size={14} strokeWidth={2} color={colors.textMuted} />
+          <CalendarDaysIcon size={14} strokeWidth={2} color={colors.iconSecondary} />
           <Text style={styles.dateText} maxFontSizeMultiplier={1.3}>
             {dateStr}
           </Text>
@@ -89,7 +89,7 @@ export const CustomRequestCard = React.memo(function CustomRequestCard({ request
               View details
             </Text>
           )}
-          <ChevronRightIcon size={16} strokeWidth={2} color={isQuoteReady ? palette.green700 : colors.textMuted} />
+          <ChevronRightIcon size={16} strokeWidth={2} color={isQuoteReady ? palette.green700 : colors.iconSecondary} />
         </View>
       </View>
     </Pressable>

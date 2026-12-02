@@ -19,7 +19,7 @@ import Animated, {
 import { ArrowUpIcon, AttachmentIcon, CameraIcon, CloseIcon, ImageIcon } from '../ui/Icon/icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { compressImage } from '../../utils/imageCompression';
+import { prepareChatImageForUpload } from '../../utils/chatImage';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 import { showAlert } from '../feedback/AppAlert';
 
@@ -114,8 +114,9 @@ export const ChatInput = React.memo(function ChatInput({
   const handlePickedImage = async (uri: string) => {
     setIsAttaching(true);
     try {
-      const compressed = await compressImage(uri);
-      onSend?.('', 'image', compressed.uri);
+      // Original composition and aspect ratio; one 0.9 encode; only > ~16 MP photos are downscaled.
+      const prepared = await prepareChatImageForUpload(uri);
+      onSend?.('', 'image', prepared.uri);
     } catch {
       onSend?.('', 'image', uri);
     } finally {
@@ -134,7 +135,7 @@ export const ChatInput = React.memo(function ChatInput({
 
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
-        quality: 0.8,
+        quality: 1, // near-lossless pick: the single real encode happens in prepareChatImageForUpload
         allowsEditing: false,
       });
 
@@ -157,7 +158,7 @@ export const ChatInput = React.memo(function ChatInput({
 
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        quality: 0.8,
+        quality: 1, // near-lossless pick: the single real encode happens in prepareChatImageForUpload
         allowsEditing: false,
       });
 
@@ -188,7 +189,7 @@ export const ChatInput = React.memo(function ChatInput({
     };
   });
 
-  const sendIconColor = text.trim().length > 0 ? colors.white : colors.textMuted;
+  const sendIconColor = text.trim().length > 0 ? colors.white : colors.iconSecondary;
 
   return (
     <>
@@ -213,7 +214,7 @@ export const ChatInput = React.memo(function ChatInput({
             {isAttaching ? (
               <ActivityIndicator size="small" color={colors.primaryDark} />
             ) : (
-              <AttachmentIcon size={21} color={colors.textSecondary} />
+              <AttachmentIcon size={21} color={colors.iconSecondary} />
             )}
           </Pressable>
 
@@ -269,7 +270,7 @@ export const ChatInput = React.memo(function ChatInput({
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 style={styles.modalCloseButton}
               >
-                <CloseIcon size={18} color={colors.textSecondary} />
+                <CloseIcon size={18} color={colors.iconSecondary} />
               </Pressable>
             </View>
 
@@ -284,8 +285,8 @@ export const ChatInput = React.memo(function ChatInput({
                 accessibilityRole="button"
                 accessibilityLabel="Take photo with camera"
               >
-                <View style={[styles.iconCircle, { backgroundColor: colors.infoLight }]}>
-                  <CameraIcon size={22} color={colors.textInfo} strokeWidth={2.2} />
+                <View style={[styles.iconCircle, { backgroundColor: colors.iconSurface }]}>
+                  <CameraIcon size={22} color={colors.iconPrimary} strokeWidth={2.2} />
                 </View>
                 <View style={styles.optionTextCol}>
                   <Text style={styles.optionTitle}>Take Photo</Text>
@@ -303,8 +304,8 @@ export const ChatInput = React.memo(function ChatInput({
                 accessibilityRole="button"
                 accessibilityLabel="Choose from photo library"
               >
-                <View style={[styles.iconCircle, { backgroundColor: colors.primaryTint }]}>
-                  <ImageIcon size={22} color={colors.primaryDark} strokeWidth={2.2} />
+                <View style={[styles.iconCircle, { backgroundColor: colors.iconSurface }]}>
+                  <ImageIcon size={22} color={colors.iconPrimary} strokeWidth={2.2} />
                 </View>
                 <View style={styles.optionTextCol}>
                   <Text style={styles.optionTitle}>Choose from Gallery</Text>

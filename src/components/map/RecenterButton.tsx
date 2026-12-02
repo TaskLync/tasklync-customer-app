@@ -64,7 +64,7 @@ export const RecenterButton: FC<RecenterButtonProps> = ({
       {isLoading ? (
         <ActivityIndicator size="small" color={colors.primaryDark} />
       ) : (
-        <NavigationIcon size={20} color={colors.primaryDark} style={styles.icon} />
+        <NavigationIcon size={20} color={colors.iconPrimary} />
       )}
     </AnimatedPressable>
   );
@@ -87,8 +87,5 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   buttonLoading: {
     borderColor: colors.primary,
     borderWidth: 1.5,
-  },
-  icon: {
-    transform: [{ rotate: '45deg' }],
   },
 });

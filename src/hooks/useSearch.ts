@@ -18,6 +18,7 @@ import {
 import { WorkerNearby } from '../types/worker.types';
 import { useCustomerCoords } from './useCustomerCoords';
 import { roundCoordForQuery } from '../utils/locationUtils';
+import { FIRST_SEARCH_PAGE, mergeWorkerPages, nextSearchPageParam, type SearchPageParam } from '../utils/workerPagination';
 import {
   applyClientSideFilters,
   buildWorkerSearchParams,
@@ -55,22 +56,19 @@ export function useDebouncedValue<T>(value: T, delayMs: number = 250): T {
 export function useInfiniteWorkerSearch(filters: Omit<SearchWorkersParams, 'page'>) {
   return useInfiniteQuery({
     queryKey: ['search', 'workers', filters],
-    queryFn: ({ pageParam = 1, signal }) =>
+    queryFn: ({ pageParam, signal }) =>
       searchApi.searchWorkers(
         {
           ...filters,
-          page: pageParam as number,
+          page: pageParam.page,
+          ...(pageParam.cursor ? { cursor: pageParam.cursor } : {}),
           limit: filters.limit ?? 20,
         },
         signal
       ),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage) => {
-      if (lastPage.hasMore && lastPage.page < 50) {
-        return lastPage.page + 1;
-      }
-      return undefined;
-    },
+    initialPageParam: FIRST_SEARCH_PAGE as SearchPageParam,
+    // keyset cursor when the backend provides one (no page cap); page numbers up to 50 otherwise
+    getNextPageParam: nextSearchPageParam,
     placeholderData: keepPreviousData,
     staleTime: 60 * 1000,
   });
@@ -186,22 +184,23 @@ export const useSearch = (options: UseSearchOptions = {}) => {
     isPlaceholderData,
   } = useInfiniteQuery({
     queryKey: ['search', 'workers', searchParams],
-    queryFn: ({ pageParam = 1, signal }) =>
-      searchApi.searchWorkers({ ...searchParams, page: pageParam as number }, signal, { throwOnError: true }),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage) => {
-      if (lastPage.hasMore && lastPage.page < 50) {
-        return lastPage.page + 1;
-      }
-      return undefined;
-    },
+    queryFn: ({ pageParam, signal }) =>
+      searchApi.searchWorkers(
+        { ...searchParams, page: pageParam.page, ...(pageParam.cursor ? { cursor: pageParam.cursor } : {}) },
+        signal,
+        { throwOnError: true }
+      ),
+    initialPageParam: FIRST_SEARCH_PAGE as SearchPageParam,
+    // keyset cursor when the backend provides one (no page cap); page numbers up to 50 otherwise
+    getNextPageParam: nextSearchPageParam,
     enabled: hasSearchIntent || Boolean(options.browseWhenIdle),
     placeholderData: keepPreviousData,
     staleTime: 60 * 1000,
   });
 
   // Backend order and backend distance are used as received.
-  const allWorkers = useMemo<WorkerNearby[]>(() => data?.pages.flatMap((page) => page.workers) ?? [], [data]);
+  // Repeats of a worker across pages (ranking moved while scrolling) are dropped; first occurrence wins.
+  const allWorkers = useMemo<WorkerNearby[]>(() => mergeWorkerPages(data?.pages), [data]);
   const workers = useMemo(() => applyClientSideFilters(allWorkers, filters), [allWorkers, filters]);
   const isClientFiltered = hasClientSideFilters(filters);
 

@@ -189,6 +189,19 @@ describe('error handling (spec 6.6, 10.3)', () => {
     );
   });
 
+  test('lifecycle and funding reasons have their own copy (never a misleading minimum)', () => {
+    assert.strictEqual(discountErrorMessage('COUPON_EXPIRED'), 'This coupon has expired.');
+    assert.strictEqual(discountErrorMessage('COUPON_USAGE_LIMIT_REACHED'), 'This coupon has reached its usage limit.');
+    assert.strictEqual(
+      discountErrorMessage('COUPON_NOT_AVAILABLE_FOR_BOOKING'),
+      "This coupon can't be used on this booking.",
+    );
+    assert.strictEqual(classifyCreateDiscountFailure('COUPON_USAGE_LIMIT_REACHED'), 'continue_without');
+    for (const code of ['COUPON_EXPIRED', 'COUPON_NOT_STARTED', 'COUPON_INACTIVE', 'COUPON_NOT_AVAILABLE_FOR_BOOKING']) {
+      assert.strictEqual(classifyCreateDiscountFailure(code), 'clear', code);
+    }
+  });
+
   test('COUPON_NOT_VALID stays opaque', () => {
     assert.strictEqual(discountErrorMessage('COUPON_NOT_VALID', ''), 'This coupon is not valid.');
   });

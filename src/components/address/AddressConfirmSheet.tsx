@@ -428,7 +428,7 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
             {/* Address Header Preview */}
             <Pressable onPress={toggleExpand} style={styles.headerRow}>
               <View style={[styles.pinIconWrap]}>
-                <LocationIcon size={20} color={colors.primaryDark} strokeWidth={2.4} />
+                <LocationIcon size={20} color={colors.iconPrimary} strokeWidth={2.4} />
               </View>
               <View style={styles.headerTextWrap}>
                 <Text style={[styles.headerSectionTitle]} maxFontSizeMultiplier={1.3}>
@@ -449,9 +449,9 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
               </View>
               <View style={styles.expandChevronWrap}>
                 {isExpanded ? (
-                  <ChevronDownIcon size={20} color={palette.gray500} />
+                  <ChevronDownIcon size={20} color={colors.iconSecondary} />
                 ) : (
-                  <ChevronUpIcon size={20} color={palette.gray500} />
+                  <ChevronUpIcon size={20} color={colors.iconSecondary} />
                 )}
               </View>
             </Pressable>

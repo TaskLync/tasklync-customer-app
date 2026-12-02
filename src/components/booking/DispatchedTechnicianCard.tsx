@@ -17,6 +17,7 @@ import {
 } from '../../utils/phone.utils';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
+import { layout } from '@design/spacing';
 interface DispatchedTechnicianCardProps {
   companyName: string | null;
   technicianName: string | null;
@@ -190,7 +191,6 @@ export const DispatchedTechnicianCard: React.FC<DispatchedTechnicianCardProps> =
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionLabel}>ASSIGNED FIELD TECHNICIAN</Text>
           <View style={styles.assignedBadge}>
-            <View style={styles.assignedDot} />
             <Text style={styles.assignedBadgeText}>On the way</Text>
           </View>
         </View>
@@ -206,7 +206,7 @@ export const DispatchedTechnicianCard: React.FC<DispatchedTechnicianCardProps> =
               />
             ) : (
               <View style={styles.avatarFallback}>
-                <UserIcon size={22} color={colors.textSecondary} />
+                <UserIcon size={22} color={colors.iconSecondary} />
               </View>
             )}
           </View>
@@ -326,7 +326,7 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   verifiedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3.5,
+    gap: layout.iconGapMicro,
     backgroundColor: colors.lightGreen,
     paddingHorizontal: 6.5,
     paddingVertical: 2,
@@ -456,12 +456,6 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     paddingHorizontal: 6.5,
     paddingVertical: 2,
     borderRadius: 4,
-  },
-  assignedDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-    backgroundColor: colors.primaryDark,
   },
   assignedBadgeText: {
     fontFamily: 'PlusJakartaSans-Bold',

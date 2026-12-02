@@ -15,7 +15,9 @@ export type LocationEventName =
   | 'provider_down' // { provider, reason }
   | 'address_saved' // { source, accuracy_m?, pin_shift_m?, has_details }
   | 'address_save_failed' // { reason }
-  | 'map_load_timeout'; // { ms }
+  | 'map_load_timeout' // { ms }
+  | 'map_unavailable' // { reason } — e.g. this build has no Google Maps key (map not mounted)
+  | 'location_auto_failed'; // { reason } — the silent auto-GPS on Add Address threw
 
 export interface LocationEvent {
   name: LocationEventName;

@@ -1,3 +1,4 @@
+import { isPushExpired, SUPPRESSED_PRESENTATION } from './pushExpiry';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
@@ -19,16 +20,19 @@ const HAS_REQUESTED_NOTIFICATIONS_KEY = 'has_requested_notification_permission';
  */
 try {
   Notifications.setNotificationHandler({
-    handleNotification: async (notification) => ({
-      shouldShowBanner: true,
-      shouldShowList: true,
-      // A foreground chat push with a message id gets the in-app chime instead (see chatPush.ts): one sound, not two
-      shouldPlaySound: !chimeHandlesChatPush(
-        notification?.request?.content?.data as Record<string, unknown> | undefined
-      ),
-      shouldSetBadge: true,
-      shouldShowAlert: true,
-    }),
+    handleNotification: async (notification) => {
+      const data = notification?.request?.content?.data as Record<string, unknown> | undefined;
+      // A late push (event already over) is never presented: see pushExpiry.ts.
+      if (isPushExpired(data)) return SUPPRESSED_PRESENTATION;
+      return {
+        shouldShowBanner: true,
+        shouldShowList: true,
+        // A foreground chat push with a message id gets the in-app chime instead (see chatPush.ts): one sound, not two
+        shouldPlaySound: !chimeHandlesChatPush(data),
+        shouldSetBadge: true,
+        shouldShowAlert: true,
+      };
+    },
     handleSuccess: () => {},
     handleError: (notificationId, error) => {
       if (__DEV__) {

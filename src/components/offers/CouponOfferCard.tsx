@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
 import { CheckIcon, CloseIcon, CouponIcon } from '../ui/Icon/icons';
-import { fontFamily } from '../../design';
+import { fontFamily, layout } from '../../design';
 import {
   discountValueLabel,
   formatEndsIn,
@@ -89,7 +89,7 @@ export const CouponOfferCard: React.FC<CouponOfferCardProps> = ({
             accessibilityRole="button"
             accessibilityLabel={`Remove coupon ${coupon.code}`}
           >
-            <CloseIcon size={13} color={colors.textSecondary} strokeWidth={2.4} />
+            <CloseIcon size={13} color={colors.iconSecondary} strokeWidth={2.4} />
             <Text style={styles.removeText}>Remove</Text>
           </Pressable>
         </View>
@@ -237,7 +237,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   removeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: layout.iconGapCompact,
   },
   removeText: {
     fontFamily: fontFamily.jakarta.medium,

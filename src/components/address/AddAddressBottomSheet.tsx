@@ -31,7 +31,7 @@ import { useAuthStore } from '../../store/auth.store';
 import { useLocationStore } from '../../store/location.store';
 import { Address } from '../../types/address.types';
 import { labelToIcon } from '../../utils/address';
-import { fontFamily, radius } from '../../design';
+import { fontFamily, radius, layout } from '../../design';
 import {
   validateServiceArea,
   SERVICE_UNAVAILABLE_MESSAGE,
@@ -381,7 +381,7 @@ export const AddAddressBottomSheet = forwardRef<
           {/* Fixed Sheet Header */}
           <View style={styles.header}>
             <View style={styles.headerIconBadge}>
-              <LocationIcon size={20} color={colors.primaryDark} strokeWidth={2.3} />
+              <LocationIcon size={20} color={colors.iconPrimary} strokeWidth={2.3} />
             </View>
             <View style={styles.headerTitleWrap}>
               <Text style={styles.title}>Service Address</Text>
@@ -399,7 +399,7 @@ export const AddAddressBottomSheet = forwardRef<
               accessibilityRole="button"
               accessibilityLabel="Close address sheet"
             >
-              <CloseIcon size={18} color={colors.textPrimary} />
+              <CloseIcon size={18} color={colors.iconPrimary} />
             </Pressable>
           </View>
 
@@ -474,7 +474,7 @@ export const AddAddressBottomSheet = forwardRef<
             ) : safeAddressList.length === 0 ? (
               <View style={styles.emptySavedBox}>
                 <View style={styles.emptySavedIconWrap}>
-                  <LocationIcon size={18} color={colors.textMuted} />
+                  <LocationIcon size={18} color={colors.iconSecondary} />
                 </View>
                 <View style={styles.emptySavedTextWrap}>
                   <Text style={styles.emptySavedTitle}>No saved addresses yet</Text>
@@ -511,7 +511,7 @@ export const AddAddressBottomSheet = forwardRef<
                       >
                         <IconComp
                           size={17}
-                          color={isSelected ? colors.primaryDark : palette.gray600}
+                          color={isSelected ? colors.primaryDark : colors.iconPrimary}
                           strokeWidth={2.2}
                         />
                       </View>
@@ -537,7 +537,7 @@ export const AddAddressBottomSheet = forwardRef<
                           <CheckIcon size={14} color={colors.primaryDark} strokeWidth={2.8} />
                         </View>
                       ) : (
-                        <ChevronRightIcon size={16} color={colors.textMuted} />
+                        <ChevronRightIcon size={16} color={colors.iconSecondary} />
                       )}
                     </Pressable>
                   );
@@ -601,7 +601,7 @@ export const AddAddressBottomSheet = forwardRef<
                     accessibilityRole="button"
                     accessibilityLabel="Clear address input"
                   >
-                    <CloseIcon size={15} color={colors.textMuted} />
+                    <CloseIcon size={15} color={colors.iconSecondary} />
                   </Pressable>
                 )}
               </View>
@@ -818,7 +818,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   retryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: layout.iconGapCompact,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,

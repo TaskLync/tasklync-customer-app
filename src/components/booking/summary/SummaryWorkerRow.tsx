@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { BuildingIcon, StarIcon, UserIcon } from '../../ui/Icon/icons';
 import { SummarySectionCard } from './SummarySectionCard';
 import { WorkerInfo } from '../../../store/cart.store';
-import { fontFamily } from '../../../design';
+import { fontFamily, layout } from '../../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../../theme/useAppTheme';
 import { WorkerProfileLink } from '../../worker/WorkerProfileLink';
 
@@ -35,9 +35,9 @@ export const SummaryWorkerRow: React.FC<SummaryWorkerRowProps> = ({ worker }) =>
           ) : (
             <View style={[styles.avatar, styles.avatarPlaceholder]}>
               {isCompany ? (
-                <BuildingIcon size={20} color={colors.textMuted} />
+                <BuildingIcon size={20} color={colors.iconSecondary} />
               ) : (
-                <UserIcon size={20} color={colors.textMuted} />
+                <UserIcon size={20} color={colors.iconSecondary} />
               )}
             </View>
           )}
@@ -51,7 +51,7 @@ export const SummaryWorkerRow: React.FC<SummaryWorkerRowProps> = ({ worker }) =>
               {category && rating !== null ? <Text style={styles.metaText}>{'  ·  '}</Text> : null}
               {rating !== null ? (
                 <View style={styles.ratingGroup} accessibilityLabel={`Rating ${rating.toFixed(1)}`}>
-                  <StarIcon size={11} color={colors.textPrimary} fill={colors.textPrimary} />
+                  <StarIcon size={11} color={colors.iconPrimary} fill={colors.textPrimary} />
                   <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
                 </View>
               ) : null}
@@ -104,7 +104,7 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   ratingGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: layout.iconGapMicro,
   },
   ratingText: {
     fontFamily: fontFamily.inter.medium,

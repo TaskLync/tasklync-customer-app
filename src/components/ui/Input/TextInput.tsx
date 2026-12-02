@@ -139,10 +139,10 @@ export const TextInput = React.forwardRef<RNTextInput, TextInputProps>(({
     };
   });
 
-  const iconColor = error 
-    ? colors.textDanger 
-    : (isFocused ? colors.primaryDark : colors.textMuted);
-  const actualIconColor = !editable ? colors.textDisabled : iconColor;
+  // Neutral icon system: grey at rest, charcoal when focused (focus is shown by the field, not a
+  // green glyph), red on error, light grey when disabled.
+  const iconColor = error ? colors.textDanger : isFocused ? colors.iconPrimary : colors.iconSecondary;
+  const actualIconColor = !editable ? colors.iconDisabled : iconColor;
 
   return (
     <View style={[{ width: '100%', marginBottom: spacing.md }, containerStyle]}>

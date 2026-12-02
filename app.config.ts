@@ -6,6 +6,22 @@ import { ExpoConfig, ConfigContext } from 'expo/config';
 // web-service key (audit LOC-003).
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY || process.env.GOOGLE_MAPS_KEY || '';
 
+// Without this key the Android Google Maps SDK crashes the app natively the moment a map is shown
+// (Add Address). `.env` is git-ignored, so EAS cloud builds do NOT get it: the key must be stored as an
+// EAS environment variable (expo.dev → Project → Environment variables, or
+// `eas env:create --name GOOGLE_MAPS_KEY --value <key> --visibility sensitive --environment production`
+// and the same for `preview` / `development`). A cloud Android build without it fails here instead
+// of shipping an APK that crashes. Local runs only warn (the app disables the map gracefully).
+if (!GOOGLE_MAPS_API_KEY.trim()) {
+  const message =
+    '[app.config] GOOGLE_MAPS_KEY is not set: the Android map (Add Address) will be disabled. ' +
+    'Set it in .env for local builds and as an EAS environment variable for cloud builds.';
+  if (process.env.EAS_BUILD === 'true' && process.env.EAS_BUILD_PLATFORM === 'android') {
+    throw new Error(message);
+  }
+  console.warn(message);
+}
+
 /** TaskLync brand green (#16A34A, the app's `primaryDark`): launcher icon, splash and Android accent. */
 const BRAND_GREEN = '#16A34A';
 
@@ -85,6 +101,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     'expo-router',
     './plugins/withTransparentNavigationBar',
+    // Chat photo "Save to gallery": write-only access (iOS "Add Photos Only", string set in infoPlist above).
+    // Photos only on Android 13+ (no video / audio media permissions); the app never reads the gallery.
+    [
+      'expo-media-library',
+      {
+        isAccessMediaLocationEnabled: false,
+        granularPermissions: ['photo'],
+      },
+    ],
     'expo-font',
     [
       'expo-location',
@@ -107,7 +132,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-notifications',
       {
-        icon: './assets/images/android-icon-monochrome.png',
+        // Android small icon (status bar + shade). Dedicated asset: the white TL silhouette spans 20dp of the
+        // 24dp canvas. Do NOT reuse the adaptive-icon monochrome — its 66% launcher safe-zone padding made the
+        // mark ~10dp wide. Regenerate with `node scripts/generate-notification-icon.js`.
+        icon: './assets/images/notification-icon.png',
+        // Shade accent: Android 12+ draws the small icon inside a circle of this color (same green as the
+        // launcher icon background), giving the white-TL-on-green badge. Must stay equal to BRAND_GREEN.
         color: BRAND_GREEN,
         defaultChannel: 'tasklync_general_notifications',
         sounds: [

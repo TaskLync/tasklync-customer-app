@@ -28,7 +28,7 @@ export const DeleteAccountSheet: React.FC<DeleteAccountSheetProps> = ({
   onDeleteAccount,
   isLoading = false,
 }) => {
-  const { colors, palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState<1 | 2>(1);
@@ -67,7 +67,7 @@ export const DeleteAccountSheet: React.FC<DeleteAccountSheetProps> = ({
           accessibilityLiveRegion="polite"
         >
           <View style={styles.goodbyeIconBox}>
-            <HandshakeIcon size={36} color={palette.gray700} />
+            <HandshakeIcon size={36} color={colors.iconPrimary} />
           </View>
           <Text style={styles.goodbyeTitle} maxFontSizeMultiplier={1.3}>
             Account Deleted
@@ -97,7 +97,7 @@ export const DeleteAccountSheet: React.FC<DeleteAccountSheetProps> = ({
             accessibilityLabel="Close account deletion sheet"
             disabled={isLoading}
           >
-            <CloseIcon size={20} color={colors.textSecondary} />
+            <CloseIcon size={20} color={colors.iconSecondary} />
           </TouchableOpacity>
         </View>
 

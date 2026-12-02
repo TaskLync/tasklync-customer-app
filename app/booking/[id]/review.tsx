@@ -283,7 +283,7 @@ export default function ReviewScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <ArrowLeftIcon size={20} color={colors.textPrimary} />
+            <ArrowLeftIcon size={20} color={colors.iconPrimary} />
           </Pressable>
           <Text style={styles.headerTitle}>Review Expired</Text>
           <View style={styles.headerPlaceholder} />
@@ -291,7 +291,7 @@ export default function ReviewScreen() {
 
         <View style={styles.centerMessageCard}>
           <View style={[styles.statusIconWrap, { backgroundColor: colors.bgHover }]}>
-            <ClockIcon size={32} color={colors.textSecondary} />
+            <ClockIcon size={32} color={colors.iconSecondary} />
           </View>
           <Text style={styles.messageTitle}>Review Window Expired</Text>
           <Text style={styles.messageSubtitle}>
@@ -318,7 +318,7 @@ export default function ReviewScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <ArrowLeftIcon size={20} color={colors.textPrimary} />
+            <ArrowLeftIcon size={20} color={colors.iconPrimary} />
           </Pressable>
           <Text style={styles.headerTitle}>Your Review</Text>
           <View style={styles.headerPlaceholder} />
@@ -330,7 +330,7 @@ export default function ReviewScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.lockedBanner}>
-            <LockIcon size={15} color={colors.textSecondary} />
+            <LockIcon size={15} color={colors.iconSecondary} />
             <Text style={styles.lockedBannerText}>
               Review locked. Reviews can only be edited within 48 hours of submission.
             </Text>
@@ -400,7 +400,7 @@ export default function ReviewScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <ArrowLeftIcon size={20} color={colors.textPrimary} />
+          <ArrowLeftIcon size={20} color={colors.iconPrimary} />
         </Pressable>
 
         <Text style={styles.headerTitle}>

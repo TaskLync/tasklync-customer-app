@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { ArrowRightIcon } from '../Icon/icons';
 
@@ -34,6 +34,12 @@ export interface BookNowButtonProps {
   accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
+  /** Overrides for the label only (font, size, spacing, case). The button's size is set by `style`. */
+  labelStyle?: StyleProp<TextStyle>;
+  /** Alignment of the label + arrow row inside the button (default centred). */
+  contentStyle?: StyleProp<ViewStyle>;
+  /** Custom colours (admin banner design). Pressed state is derived from `background`. */
+  colors?: { background?: string | undefined; text?: string | undefined } | undefined;
 }
 
 export const BookNowButton: React.FC<BookNowButtonProps> = ({
@@ -47,6 +53,9 @@ export const BookNowButton: React.FC<BookNowButtonProps> = ({
   accessibilityLabel,
   accessibilityHint,
   style,
+  labelStyle,
+  contentStyle,
+  colors: custom,
 }) => {
   const { colors, palette, isDark } = useAppTheme();
   const press = usePressScale(0.97);
@@ -70,7 +79,7 @@ export const BookNowButton: React.FC<BookNowButtonProps> = ({
     }
   }, [inactive, onPress]);
 
-  const tone = (() => {
+  const base = (() => {
     if (variant === 'onDark') {
       return {
         bg: palette.pureWhite,
@@ -88,6 +97,14 @@ export const BookNowButton: React.FC<BookNowButtonProps> = ({
       disabledText: colors.buttonPrimaryDisabledText,
     };
   })();
+  const tone = custom?.background || custom?.text
+    ? {
+        ...base,
+        bg: custom.background ?? base.bg,
+        pressedBg: custom.background ? withAlpha(custom.background, 0.86) : base.pressedBg,
+        text: custom.text ?? base.text,
+      }
+    : base;
 
   return (
     <AnimatedPressable
@@ -114,8 +131,8 @@ export const BookNowButton: React.FC<BookNowButtonProps> = ({
       ]}
     >
       {/* Label stays laid out while loading so the button never changes width. */}
-      <View style={[styles.content, loading && styles.hidden]}>
-        <Text style={[styles.label, { color: disabled ? tone.disabledText : tone.text }]} numberOfLines={1}>
+      <View style={[styles.content, contentStyle, loading && styles.hidden]}>
+        <Text style={[styles.label, labelStyle, { color: disabled ? tone.disabledText : tone.text }]} numberOfLines={1}>
           {label}
         </Text>
         {showArrow ? (

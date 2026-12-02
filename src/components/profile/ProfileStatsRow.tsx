@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { ChevronRightIcon, RefreshIcon } from '../ui/Icon/icons';
-import { fontFamily } from '../../design';
+import { fontFamily, layout } from '../../design';
 import { Skeleton } from '../ui/Skeleton/Skeleton';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
@@ -73,13 +73,13 @@ export const ProfileStatsRow: React.FC<ProfileStatsRowProps> = ({
 
       {failed ? (
         <View style={styles.action}>
-          <RefreshIcon size={14} color={colors.textSecondary} strokeWidth={2} />
+          <RefreshIcon size={14} color={colors.iconSecondary} strokeWidth={2} />
           <Text style={styles.actionText}>Try again</Text>
         </View>
       ) : onPress ? (
         <View style={styles.action}>
           <Text style={styles.actionText}>View history</Text>
-          <ChevronRightIcon size={16} color={colors.textMuted} strokeWidth={2} />
+          <ChevronRightIcon size={16} color={colors.iconSecondary} strokeWidth={2} />
         </View>
       ) : null}
     </Pressable>
@@ -135,7 +135,7 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   action: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: layout.iconGapCompact,
     marginLeft: 12,
   },
   actionText: {

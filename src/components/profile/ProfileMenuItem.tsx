@@ -29,7 +29,7 @@ export interface ProfileMenuItemProps {
 }
 
 const renderIcon = (iconName: string, isDanger: boolean, colors: AppTheme['colors']) => {
-  const iconColor = isDanger ? colors.textDanger : colors.iconDefault;
+  const iconColor = isDanger ? colors.textDanger : colors.iconSecondary;
   const iconSize = 19;
 
   switch (iconName) {
@@ -107,7 +107,7 @@ export const ProfileMenuItem: React.FC<ProfileMenuItemProps> = ({
             <Text style={styles.badgeText}>{item.badge}</Text>
           </View>
         ) : (
-          <ChevronRightIcon size={17} color={isDanger ? colors.textDanger : colors.textMuted} strokeWidth={2.2} />
+          <ChevronRightIcon size={17} color={isDanger ? colors.textDanger : colors.iconSecondary} strokeWidth={2.2} />
         )}
       </View>
     </TouchableOpacity>

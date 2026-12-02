@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import { ArrowRightIcon } from '../Icon/icons';
 
 import { fontFamily } from '../../../design/typography';
+import { layout } from '../../../design/spacing';
 import { useAppTheme } from '../../../theme/useAppTheme';
 
 export interface SeeAllLinkProps {
@@ -39,7 +40,7 @@ export const SeeAllLink: React.FC<SeeAllLinkProps> = ({ onPress, label = 'See al
 };
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 24 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: layout.iconGapCompact, height: 24 },
   text: { fontFamily: fontFamily.jakarta.semiBold, fontSize: 13.5, lineHeight: 18, includeFontPadding: false },
   pressed: { opacity: 0.6 },
 });

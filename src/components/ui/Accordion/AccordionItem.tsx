@@ -123,7 +123,7 @@ export const AccordionItem: React.FC<AccordionItemProps> = ({
         <Animated.View style={[styles.chevronContainer, chevronAnimatedStyle]}>
           <ChevronDownIcon
             size={18}
-            color={isOpen ? colors.primary : colors.textMuted}
+            color={isOpen ? colors.iconPrimary : colors.iconSecondary}
           />
         </Animated.View>
       </Pressable>

@@ -36,12 +36,47 @@ export interface AddressDraft {
 /** Drafts older than this are not restored (the customer has probably moved on). */
 export const ADDRESS_DRAFT_MAX_AGE_MS = 30 * 60 * 1000;
 
+/** Why the last automatic acquisition produced no position (session only, never persisted). */
+export type LocationErrorCode =
+  | 'SERVICES_DISABLED'
+  | 'TIMEOUT'
+  | 'LOW_ACCURACY'
+  | 'APPROXIMATE_PERMISSION'
+  | 'MOCK_DETECTED'
+  | 'UNKNOWN';
+
+/** Shape of an OS permission read (matches locationService.checkLocationState()). */
+export interface PermissionReading {
+  status: string;
+  granted: boolean;
+  canAskAgain: boolean;
+  servicesEnabled: boolean;
+}
+
 export interface LocationStoreState {
+  /**
+   * Persisted so the last known value is available instantly, but it can be stale after a cold
+   * start (changed in Settings while the app was closed). UI must not act on it until
+   * `permissionChecked` is true.
+   */
   permissionStatus: 'granted' | 'denied' | 'undetermined';
   setPermissionStatus: (status: 'granted' | 'denied' | 'undetermined') => void;
 
+  /** False when the OS will no longer show the permission dialog (Settings is the only way). */
+  canAskAgain: boolean;
+
+  /** True once the OS permission was read during THIS app session. */
+  permissionChecked: boolean;
+
+  /** The single place an OS permission/services read is written to the store. */
+  applyPermissionState: (state: PermissionReading) => void;
+
   isServicesEnabled: boolean;
   setIsServicesEnabled: (enabled: boolean) => void;
+
+  /** Last automatic acquisition failure; cleared when a run starts or a position lands. */
+  locationError: LocationErrorCode | null;
+  setLocationError: (code: LocationErrorCode | null) => void;
 
   /**
    * Last known device coordinates. After a cold start this is HYDRATED from disk and may be
@@ -111,10 +146,36 @@ export const useLocationStore = create<LocationStoreState>((set, get) => ({
     set({ permissionStatus: status });
   },
 
+  canAskAgain: true,
+  permissionChecked: false,
+  applyPermissionState: (state) => {
+    const status: 'granted' | 'denied' | 'undetermined' = state.granted
+      ? 'granted'
+      : state.status === 'denied'
+      ? 'denied'
+      : 'undetermined';
+    get().setPermissionStatus(status);
+    const s = get();
+    if (
+      s.isServicesEnabled === state.servicesEnabled &&
+      s.canAskAgain === state.canAskAgain &&
+      s.permissionChecked
+    ) {
+      return;
+    }
+    set({ isServicesEnabled: state.servicesEnabled, canAskAgain: state.canAskAgain, permissionChecked: true });
+  },
+
   isServicesEnabled: true,
   setIsServicesEnabled: (enabled) => {
     if (get().isServicesEnabled === enabled) return;
     set({ isServicesEnabled: enabled });
+  },
+
+  locationError: null,
+  setLocationError: (code) => {
+    if (get().locationError === code) return;
+    set({ locationError: code });
   },
 
   currentLocation: null,
@@ -149,6 +210,7 @@ export const useLocationStore = create<LocationStoreState>((set, get) => ({
       liveLocation: loc,
       liveLocationAt: now,
       locationFix: { source: 'gps', accuracy: meta?.accuracy ?? null, timestamp: meta?.timestamp ?? now },
+      locationError: null,
     });
   },
 

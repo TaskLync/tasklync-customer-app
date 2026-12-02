@@ -76,7 +76,7 @@ export const SearchBar = forwardRef<SearchBarRef, SearchBarProps>((props, ref) =
     transform: [{ scale: scale.value }],
   }));
 
-  const iconColor = active ? colors.textPrimary : colors.textSecondary;
+  const iconColor = active ? colors.iconPrimary : colors.iconSecondary;
 
   if (props.mode === 'button') {
     return (
@@ -110,7 +110,7 @@ export const SearchBar = forwardRef<SearchBarRef, SearchBarProps>((props, ref) =
   return (
     <Pressable onPress={() => inputRef.current?.focus()} accessible={false}>
       <Animated.View style={[styles.surface, surfaceStyle]}>
-        <SearchIcon size={SEARCH_BAR.iconSize} strokeWidth={2} color={active || hasText ? colors.textPrimary : colors.textSecondary} />
+        <SearchIcon size={SEARCH_BAR.iconSize} strokeWidth={2} color={active || hasText ? colors.iconPrimary : colors.iconSecondary} />
         <TextInput
           ref={inputRef}
           value={value}

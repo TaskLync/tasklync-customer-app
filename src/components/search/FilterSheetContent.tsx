@@ -140,7 +140,7 @@ export const FilterSheetContent: React.FC<FilterSheetContentProps> = ({
   showProviderType = true,
   showAvailability = true,
 }) => {
-  const { palette } = useAppTheme();
+  const { colors, palette } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const { categories: fetchedCategories } = useCategories();
   const hasLocation = useCustomerCoords() !== null;
@@ -286,7 +286,7 @@ export const FilterSheetContent: React.FC<FilterSheetContentProps> = ({
                     <StarIcon
                       size={13}
                       strokeWidth={2.2}
-                      color={selected ? palette.green700 : palette.gray400}
+                      color={selected ? colors.iconActive : colors.iconSecondary}
                       fill={selected ? palette.green700 : 'transparent'}
                     />
                   }
