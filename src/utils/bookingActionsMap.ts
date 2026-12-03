@@ -15,7 +15,13 @@ export const bookingActionsMap: Record<BookingStatus, BookingActionConfig[]> = {
     { label: 'Message', action: 'message', variant: 'secondary' },
     { label: 'Cancel', action: 'cancel', variant: 'danger' }
   ],
-  REJECTED: [],
+  // The professional declined / never answered: support can assign someone else, or the customer cancels.
+  REJECTED: [
+    { label: 'Cancel', action: 'cancel', variant: 'danger' }
+  ],
+  EXPIRED: [
+    { label: 'Cancel', action: 'cancel', variant: 'danger' }
+  ],
   IN_PROGRESS: [
     { label: 'Track', action: 'track', variant: 'primary' },
     { label: 'Message', action: 'message', variant: 'secondary' }

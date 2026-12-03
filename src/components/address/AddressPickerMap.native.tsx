@@ -23,7 +23,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LocationIcon, LocationOffIcon } from '../ui/Icon/icons';
 import { MapRegion } from '../../types/address.types';
-import { FAISALABAD_DEFAULT_REGION } from '../../config/serviceArea.config';
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from '../../design/mapStyles';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 import { fontFamily } from '../../design';
@@ -35,18 +34,25 @@ export interface AddressPickerMapRef {
   getMapRef: () => MapView | null;
 }
 
+/** Whether a camera move came from the customer's finger (false/undefined for programmatic moves). */
+export interface RegionChangeMeta {
+  isGesture?: boolean | undefined;
+}
+
 export interface AddressPickerMapProps {
-  initialRegion?: MapRegion | undefined;
-  onRegionChange?: ((region: MapRegion) => void) | undefined;
-  onRegionChangeComplete: (region: MapRegion) => void;
+  /**
+   * Where the map opens. Required: the picker never invents a starting point (the old default was
+   * the Faisalabad Clock Tower). The screen mounts the map only once it knows a real point.
+   */
+  initialRegion: MapRegion;
+  onRegionChange?: ((region: MapRegion, meta: RegionChangeMeta) => void) | undefined;
+  onRegionChangeComplete: (region: MapRegion, meta: RegionChangeMeta) => void;
   /**
    * Show the platform "you are here" dot (with its accuracy circle) so the customer can see how
    * far the pin is from their real position. Only when location permission is granted.
    */
   showsUserLocation?: boolean | undefined;
 }
-
-const DEFAULT_REGION: MapRegion = FAISALABAD_DEFAULT_REGION;
 
 /**
  * Decided once per app launch from the config baked into this build. Without a Google Maps key the
@@ -59,7 +65,7 @@ let reportedUnavailable = false;
 const MAP_LOAD_TIMEOUT_MS = 12_000;
 
 export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMapProps>(
-  ({ initialRegion = DEFAULT_REGION, onRegionChange, onRegionChangeComplete, showsUserLocation = false }, ref) => {
+  ({ initialRegion, onRegionChange, onRegionChangeComplete, showsUserLocation = false }, ref) => {
     const { colors, isDark } = useAppTheme();
     const styles = useThemedStyles(createStyles);
     const mapRef = useRef<MapView | null>(null);
@@ -162,7 +168,7 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
     }));
 
     const handleRegionChange = useCallback(
-      (region: MapRegion) => {
+      (region: MapRegion, details?: RegionChangeMeta) => {
         if (!isMountedRef.current) return;
         if (!isDraggingRef.current) {
           isDraggingRef.current = true;
@@ -185,14 +191,14 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
           typeof region?.longitude === 'number' &&
           !isNaN(region.longitude)
         ) {
-          onRegionChange(region);
+          onRegionChange(region, { isGesture: details?.isGesture });
         }
       },
       [onRegionChange, pinScale, pinTranslateY, reduceMotion, shadowOpacity, shadowScale]
     );
 
     const handleRegionChangeComplete = useCallback(
-      (region: MapRegion) => {
+      (region: MapRegion, details?: RegionChangeMeta) => {
         if (!isMountedRef.current) return;
         isDraggingRef.current = false;
         if (reduceMotion) {
@@ -214,7 +220,7 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
           !isNaN(region.longitude) &&
           (Math.abs(region.latitude) > 0.0001 || Math.abs(region.longitude) > 0.0001)
         ) {
-          onRegionChangeComplete(region);
+          onRegionChangeComplete(region, { isGesture: details?.isGesture });
         }
       },
       [onRegionChangeComplete, pinScale, pinTranslateY, reduceMotion, shadowOpacity, shadowScale]

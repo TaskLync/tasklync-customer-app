@@ -60,7 +60,7 @@ export const AddressSearchResultsList: React.FC<AddressSearchResultsListProps> =
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="small" color={colors.primaryDark} />
           <Text style={styles.stateText} maxFontSizeMultiplier={1.3}>
-            Searching in Faisalabad...
+            Searching addresses...
           </Text>
         </View>
       )}
@@ -80,7 +80,7 @@ export const AddressSearchResultsList: React.FC<AddressSearchResultsListProps> =
             <LocationOffIcon size={20} color={colors.iconSecondary} strokeWidth={2} />
           </View>
           <Text style={styles.emptyTitle} maxFontSizeMultiplier={1.3}>
-            No addresses found in Faisalabad
+            No addresses found
           </Text>
           <Text style={styles.emptySubtext} maxFontSizeMultiplier={1.3}>
             Try searching for a nearby area, street, or major landmark.

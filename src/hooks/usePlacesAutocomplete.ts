@@ -5,10 +5,12 @@ import {
   getPlaceDetails,
   generatePlacesSessionToken,
   isPlaceSearchDegraded,
+  customerCity,
 } from '../services/maps/places.service';
 import { geocodingService } from '../services/maps/geocoding.service';
 import { PlacePrediction, PlaceDetails } from '../types/address.types';
 import { useLocationStore } from '../store/location.store';
+import { localizeGeocodeQuery } from '../utils/initialMapLocation';
 import { createRequestGate } from '../utils/requestGate';
 
 export function usePlacesAutocomplete(debounceMs: number = 350) {
@@ -121,9 +123,7 @@ export function usePlacesAutocomplete(debounceMs: number = 350) {
         // prediction text, so it is flagged approximate: the pin must be adjusted by the customer.
         if (!details && prediction.description) {
           try {
-            const localizedQuery = prediction.description.toLowerCase().includes('faisalabad')
-              ? prediction.description
-              : `${prediction.description}, Faisalabad, Pakistan`;
+            const localizedQuery = localizeGeocodeQuery(prediction.description, customerCity());
             let geoResults = await Location.geocodeAsync(localizedQuery);
             if (!geoResults || geoResults.length === 0) {
               geoResults = await Location.geocodeAsync(prediction.description);

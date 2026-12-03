@@ -47,6 +47,7 @@ const BY_TEMPLATE: Record<string, { icon: AppIconComponent; tone: Tone }> = {
   booking_request_received: { icon: CalendarClockIcon, tone: 'neutral' },
   booking_accepted: { icon: CalendarCheckIcon, tone: 'neutral' },
   booking_rejected: { icon: CalendarRemoveIcon, tone: 'negative' },
+  booking_expired: { icon: CalendarClockIcon, tone: 'negative' },
   booking_cancelled_by_customer: { icon: CalendarRemoveIcon, tone: 'negative' },
   booking_cancelled_by_worker: { icon: CalendarRemoveIcon, tone: 'negative' },
   booking_cancelled_by_system: { icon: CalendarRemoveIcon, tone: 'negative' },

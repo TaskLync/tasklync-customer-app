@@ -9,6 +9,7 @@ export function statusToColor(status?: BookingStatus | string): string {
   const { colors, palette } = getAppTheme();
   switch (status) {
     case 'PENDING':
+    case 'EXPIRED':
       return colors.warning; // Amber
     case 'ACCEPTED':
       return colors.info; // Blue
@@ -35,6 +36,7 @@ export function statusToBgColor(status?: BookingStatus | string): string {
   const { colors, palette } = getAppTheme();
   switch (status) {
     case 'PENDING':
+    case 'EXPIRED':
       return colors.warningLight; // Amber 100
     case 'ACCEPTED':
       return palette.blue100; // Blue 100
@@ -61,6 +63,7 @@ export function statusToTextColor(status?: BookingStatus | string): string {
   const { colors, palette } = getAppTheme();
   switch (status) {
     case 'PENDING':
+    case 'EXPIRED':
       return colors.textWarning;
     case 'ACCEPTED':
       return colors.textInfoDark;
@@ -99,6 +102,8 @@ export function statusToLabel(status?: BookingStatus | string): string {
       return 'Cancelled';
     case 'REJECTED':
       return 'Declined';
+    case 'EXPIRED':
+      return 'No response';
     case 'DISPUTED':
       return 'Disputed';
     case 'RESOLVED':

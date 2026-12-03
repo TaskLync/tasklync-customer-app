@@ -1,7 +1,6 @@
 import { useRef, useState, useCallback, RefObject } from 'react';
 import MapView, { Region } from 'react-native-maps';
 import { Coordinates } from '../types/location.types';
-import { FAISALABAD_CENTER } from '../config/serviceArea.config';
 
 const DEFAULT_DELTA = {
   latitudeDelta: 0.03,
@@ -64,8 +63,9 @@ export const useMapCamera = (initialRegion?: Region): UseMapCameraReturn => {
       fallbackCoords?: Coordinates,
       zoomLevel: 'street' | 'default' = 'street'
     ) => {
-      const target = userCoords || fallbackCoords || FAISALABAD_CENTER;
-      if (!mapRef.current) return;
+      // Only ever a real point: with no position the camera stays where it is (never a city centre).
+      const target = userCoords || fallbackCoords;
+      if (!target || !mapRef.current) return;
       mapRef.current.animateToRegion(
         {
           latitude: target.lat,

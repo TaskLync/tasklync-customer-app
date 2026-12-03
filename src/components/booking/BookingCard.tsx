@@ -109,8 +109,8 @@ export function BookingCard({ booking }: BookingCardProps) {
         <BookingStatusBadge status={booking.status} />
         <View style={styles.priceColumn}>
           <BookingPriceTag amount={booking.estimated_total} currency={booking.currency} />
-          {/* A cancelled / rejected booking realises no saving. */}
-          {booking.status !== 'CANCELLED' && booking.status !== 'REJECTED' && (
+          {/* A cancelled / declined / expired booking realises no saving (yet). */}
+          {booking.status !== 'CANCELLED' && booking.status !== 'REJECTED' && booking.status !== 'EXPIRED' && (
             <DiscountSummaryRow booking={booking} variant="tag" />
           )}
         </View>

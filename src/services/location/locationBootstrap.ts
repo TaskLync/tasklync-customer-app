@@ -29,6 +29,8 @@ import type { VerifiedLocation } from '../../types/location.types';
 const HINT_TIMEOUT_MS = 1500;
 
 let inflight: Promise<void> | null = null;
+/** The running run found no permission and will end without a position. */
+let inflightWithoutAccess = false;
 const freshFixListeners = new Set<(fix: VerifiedLocation) => void>();
 
 const withTimeout = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> => {
@@ -73,8 +75,17 @@ export interface LocationBootstrapOptions {
 }
 
 export function startLocationBootstrap(options: LocationBootstrapOptions = {}): Promise<void> {
+  if (inflight) {
+    // A run that began before the customer granted access ends empty-handed: run again after it
+    // instead of sharing its result.
+    if (inflightWithoutAccess && useLocationStore.getState().permissionStatus === 'granted') {
+      return inflight.then(() => startLocationBootstrap(options));
+    }
+    if (options.onFreshFix) freshFixListeners.add(options.onFreshFix);
+    return inflight;
+  }
   if (options.onFreshFix) freshFixListeners.add(options.onFreshFix);
-  if (inflight) return inflight;
+  inflightWithoutAccess = false;
 
   const run = (async () => {
     const elapsed = startTimer();
@@ -86,9 +97,15 @@ export function startLocationBootstrap(options: LocationBootstrapOptions = {}): 
     try {
       // Step 0 — permission & device services (cheap, deduplicated OS read). Not granted: nothing
       // to acquire; the UI shows permission guidance from the store, never a GPS error.
-      const state = await locationService.checkLocationState();
-      useLocationStore.getState().applyPermissionState(state);
-      if (!state.granted) return;
+      // Decide from the STORE, not from this reading: the reading may be older than the customer's
+      // answer to the permission dialog (then the store ignored it and holds the newer state).
+      useLocationStore.getState().applyPermissionState(await locationService.checkLocationState());
+      const access = useLocationStore.getState();
+      if (access.permissionStatus !== 'granted') {
+        inflightWithoutAccess = true;
+        return;
+      }
+      const servicesEnabled = access.isServicesEnabled;
 
       // Step 1 — instant: OS cached fix (bounded; never marked live / "you are here").
       const hint = await withTimeout(locationService.getMapCentreHint(), HINT_TIMEOUT_MS, null);
@@ -100,7 +117,7 @@ export function startLocationBootstrap(options: LocationBootstrapOptions = {}): 
 
       // GPS switched off: report it instead of starting a hardware session (and never pop the
       // Android "turn on location" dialog unasked — the guidance button does that).
-      if (!state.servicesEnabled) {
+      if (!servicesEnabled) {
         useLocationStore.getState().setLocationError('SERVICES_DISABLED');
         trackLocationEvent('location_acquire', { outcome: 'SERVICES_DISABLED', ms: elapsed() });
         return;
@@ -181,11 +198,11 @@ export async function refreshLocationIfNeeded(): Promise<void> {
     const before = useLocationStore.getState();
     const wasUsable = before.permissionChecked && before.permissionStatus === 'granted' && before.isServicesEnabled;
 
-    const state = await locationService.checkLocationState();
-    useLocationStore.getState().applyPermissionState(state);
+    useLocationStore.getState().applyPermissionState(await locationService.checkLocationState());
     const s = useLocationStore.getState();
-    if (!state.granted || !state.servicesEnabled || s.locationMode !== 'gps') {
-      if (state.granted && !state.servicesEnabled) s.setLocationError('SERVICES_DISABLED');
+    const granted = s.permissionStatus === 'granted';
+    if (!granted || !s.isServicesEnabled || s.locationMode !== 'gps') {
+      if (granted && !s.isServicesEnabled) s.setLocationError('SERVICES_DISABLED');
       return;
     }
 

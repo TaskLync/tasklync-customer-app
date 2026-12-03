@@ -3,6 +3,7 @@ import {
   StyleSheet,
   Pressable,
   ActivityIndicator,
+  Text,
 } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -32,6 +33,13 @@ export interface UseMyLocationButtonProps {
    * screen may CENTRE the map on it; it must not place or save an address with it.
    */
   onApproximateLocation?: (location: VerifiedLocation) => void;
+  /**
+   * 'icon' (default): round floating map button. 'primary': full-width labelled button, used when the
+   * screen has no location yet. Both share the same permission / GPS-off / weak-signal handling.
+   */
+  variant?: 'icon' | 'primary';
+  /** Label for the 'primary' variant. */
+  label?: string;
 }
 
 export const UseMyLocationButton: React.FC<UseMyLocationButtonProps> = ({
@@ -42,6 +50,8 @@ export const UseMyLocationButton: React.FC<UseMyLocationButtonProps> = ({
   error = null,
   onError,
   onApproximateLocation,
+  variant = 'icon',
+  label = 'Use my current location',
 }) => {
   const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
@@ -184,8 +194,32 @@ export const UseMyLocationButton: React.FC<UseMyLocationButtonProps> = ({
     }
   };
 
+  const button =
+    variant === 'primary' ? (
+      <Animated.View style={animatedStyle}>
+        <Pressable
+          onPress={handlePress}
+          disabled={isFetching}
+          style={({ pressed }) => [styles.primaryButton, pressed && styles.primaryButtonPressed]}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ busy: isFetching, disabled: isFetching }}
+        >
+          {isFetching ? (
+            <ActivityIndicator size="small" color={colors.buttonPrimaryText} />
+          ) : (
+            <MyLocationIcon size={18} color={colors.buttonPrimaryText} strokeWidth={2.4} />
+          )}
+          <Text style={styles.primaryButtonText} maxFontSizeMultiplier={1.3}>
+            {isFetching ? 'Finding you…' : label}
+          </Text>
+        </Pressable>
+      </Animated.View>
+    ) : null;
+
   return (
     <>
+      {button ?? (
       <Animated.View style={[styles.wrapper, animatedStyle]}>
         <Pressable
           onPress={handlePress}
@@ -207,6 +241,7 @@ export const UseMyLocationButton: React.FC<UseMyLocationButtonProps> = ({
           )}
         </Pressable>
       </Animated.View>
+      )}
 
       {/* Permission Denied Explainer Modal */}
       <AppDialog
@@ -250,6 +285,24 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   buttonLocating: {
     borderColor: colors.buttonPrimary,
     backgroundColor: colors.buttonPrimary,
+  },
+  primaryButton: {
+    height: 52,
+    borderRadius: radius.md,
+    backgroundColor: colors.buttonPrimary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingHorizontal: 20,
+  },
+  primaryButtonPressed: {
+    backgroundColor: colors.buttonPrimaryPressed,
+  },
+  primaryButtonText: {
+    fontFamily: fontFamily.jakarta.semiBold,
+    fontSize: 15,
+    color: colors.buttonPrimaryText,
   },
   modalBackdrop: {
     flex: 1,

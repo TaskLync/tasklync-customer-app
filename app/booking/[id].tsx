@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Pressable, ActivityIndicator, TextInput, Linking } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -114,6 +114,25 @@ export default function BookingDetailsScreen() {
     },
   });
 
+  // The response window is decided by the server. When the local timer reaches the deadline, ask the server
+  // what happened (accepted, or expired and waiting for support) instead of guessing; keep asking every 30 s
+  // while it still reports PENDING (the server may take a moment to expire it).
+  const pendingExpiresAt = booking?.status === 'PENDING' ? booking?.expires_at : undefined;
+  useEffect(() => {
+    if (!pendingExpiresAt || !id) return;
+    const msLeft = new Date(pendingExpiresAt).getTime() - Date.now();
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const timeout = setTimeout(() => {
+      refetch({ cancelRefetch: false });
+      interval = setInterval(() => refetch({ cancelRefetch: false }), 30_000);
+    }, Math.max(0, msLeft) + 3_000);
+    return () => {
+      clearTimeout(timeout);
+      if (interval) clearInterval(interval);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingExpiresAt, id]);
+
   // Scalable Worker Identity Resolution (called unconditionally before early returns)
   const effectiveWorkerId =
     booking?.worker_id ||
@@ -181,7 +200,9 @@ export default function BookingDetailsScreen() {
   // (e.g. IN_PROGRESS) and hide the completion CTA.
   const currentStatus: BookingStatus = booking.status || trackData?.status;
   const needsCustomerConfirmation = currentStatus === 'COMPLETED_BY_WORKER';
-  const isTerminal = ['CANCELLED', 'REJECTED', 'DISPUTED'].includes(currentStatus);
+  const isTerminal = ['CANCELLED', 'REJECTED', 'EXPIRED', 'DISPUTED'].includes(currentStatus);
+  // The professional did not take the job: the booking stays open for support to assign someone else.
+  const isAwaitingReassignment = currentStatus === 'EXPIRED' || currentStatus === 'REJECTED';
 
   // Helper to detect generic placeholder names
   const isGeneric = (name?: string | null) => isGenericWorkerName(name);
@@ -440,6 +461,7 @@ export default function BookingDetailsScreen() {
   const hasBottomActions =
     currentStatus === 'COMPLETED_BY_WORKER' ||
     currentStatus === 'PENDING' ||
+    isAwaitingReassignment ||
     currentStatus === 'ACCEPTED' ||
     currentStatus === 'COMPLETED' ||
     currentStatus === 'AUTO_COMPLETED' ||
@@ -491,6 +513,12 @@ export default function BookingDetailsScreen() {
           label: 'Declined',
           bg: colors.dangerLight,
           text: colors.dangerMedium,
+        };
+      case 'EXPIRED':
+        return {
+          label: 'No response',
+          bg: colors.warningLight,
+          text: colors.warningMedium,
         };
       case 'DISPUTED':
         return {
@@ -551,7 +579,12 @@ export default function BookingDetailsScreen() {
       case 'REJECTED':
         return {
           title: 'Booking Declined',
-          subtitle: booking.cancellation_reason || 'The service agency was unable to accept this booking.',
+          subtitle: `${displayWorkerName || 'The professional'} could not take this booking. Our support team can assign another professional for the same time and price, or you can cancel at no charge.`,
+        };
+      case 'EXPIRED':
+        return {
+          title: 'No response from the professional',
+          subtitle: `${displayWorkerName || 'The professional'} did not respond in time. Our support team can assign another professional for the same time and price, or you can cancel at no charge.`,
         };
       case 'DISPUTED':
         return {
@@ -1042,8 +1075,20 @@ export default function BookingDetailsScreen() {
               </View>
             )}
 
-            {/* Pending or Accepted -> Subtle Cancel Action */}
-            {(currentStatus === 'PENDING' || currentStatus === 'ACCEPTED') && (
+            {/* Declined / no response -> support can assign another professional (never automatic) */}
+            {isAwaitingReassignment && (
+              <Pressable
+                style={({ pressed }) => [styles.secondaryBtn, pressed && styles.secondaryBtnPressed]}
+                onPress={() => router.push('/profile/support' as any)}
+                accessibilityRole="button"
+                accessibilityLabel="Contact support to assign another professional"
+              >
+                <Text style={styles.secondaryBtnText}>Contact support</Text>
+              </Pressable>
+            )}
+
+            {/* Pending, Accepted, Declined or No response -> Subtle Cancel Action */}
+            {(currentStatus === 'PENDING' || currentStatus === 'ACCEPTED' || isAwaitingReassignment) && (
               <Pressable
                 style={({ pressed }) => [styles.secondaryBtn, pressed && styles.secondaryBtnPressed]}
                 onPress={() => setCancelModalVisible(true)}

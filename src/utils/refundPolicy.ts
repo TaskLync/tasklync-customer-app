@@ -8,7 +8,7 @@ import type { CancellationTerms } from './feeDisplay';
  * The cancellation fee percentages are NOT fixed in the app. They come from the admin's Pricing & Commission
  * settings (GET /bookings/pricing-config → `terms`). When the fee is 0 the customer sees a full refund.
  *
- * 1. PENDING (worker has not accepted): always a full refund.
+ * 1. PENDING / EXPIRED / REJECTED (no worker has accepted): always a full refund.
  * 2. ACCEPTED: full refund minus the configured fee for the timing (more than 24h / 24h or less / worker on site).
  * 3. IN_PROGRESS / COMPLETED: no standard refund (report a problem instead).
  * 4. CANCELLED / REFUNDED: already closed.
@@ -39,6 +39,9 @@ export function computeRefundPolicy(
   if (status === 'PENDING') {
     return full('The worker has not accepted this booking yet, so there is no cancellation fee.');
   }
+  if (status === 'EXPIRED' || status === 'REJECTED') {
+    return full('No professional has accepted this booking, so there is no cancellation fee.');
+  }
 
   // 2. Active ongoing or completed work (Dispute-only)
   if (
@@ -60,7 +63,7 @@ export function computeRefundPolicy(
   }
 
   // 3. Already cancelled / refunded
-  if (status === 'CANCELLED' || status === 'REFUNDED' || status === 'REJECTED') {
+  if (status === 'CANCELLED' || status === 'REFUNDED') {
     return {
       percentage: 0,
       label: 'Booking closed',

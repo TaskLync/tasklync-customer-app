@@ -3,6 +3,9 @@ import assert from 'node:assert';
 import {
   deriveLocationAvailability,
   isLocationPending,
+  isNewerPermissionReading,
+  shouldStartLocating,
+  isLocationGuidance,
   type LocationAvailabilityInput,
 } from '../../src/utils/locationAvailability.ts';
 
@@ -58,5 +61,48 @@ describe('deriveLocationAvailability', () => {
     assert.equal(derive({}), 'locating');
     // a retry run sets isLocating while the previous error is still visible to the store
     assert.equal(derive({ isLocating: true, locationError: 'TIMEOUT' }), 'locating');
+  });
+});
+
+describe('stale permission readings never undo "Allow" (new-account onboarding)', () => {
+  test('a reading older than the last applied one is ignored; same or newer is applied', () => {
+    assert.equal(isNewerPermissionReading(5, 3), false);
+    assert.equal(isNewerPermissionReading(5, 5), true);
+    assert.equal(isNewerPermissionReading(5, 9), true);
+    // legacy callers without an order are applied as before
+    assert.equal(isNewerPermissionReading(5, undefined), true);
+  });
+
+  test('read started before the dialog lands after the grant: Nearby stays on workers, not "Allow location"', () => {
+    // seq 1: home's read starts (undetermined); seq 2: customer taps Allow (granted); seq 1 lands late.
+    let lastSeq = 0;
+    let status: 'granted' | 'undetermined' = 'undetermined';
+    const apply = (seq: number, s: typeof status) => {
+      if (!isNewerPermissionReading(lastSeq, seq)) return;
+      lastSeq = seq;
+      status = s;
+    };
+    apply(2, 'granted');
+    apply(1, 'undetermined');
+    assert.equal(status, 'granted');
+    const a = derive({ permissionStatus: status, hasCoordinates: false });
+    assert.equal(a, 'locating');
+    // nothing is running -> the UI starts locating itself instead of waiting forever
+    assert.equal(shouldStartLocating(a, false), true);
+  });
+
+  test('locating is started only when nothing is already running, and never for guidance states', () => {
+    assert.equal(shouldStartLocating('locating', true), false);
+    assert.equal(shouldStartLocating('ready', false), false);
+    assert.equal(shouldStartLocating('permission-needed', false), false);
+    assert.equal(shouldStartLocating('unavailable', false), false);
+  });
+
+  test('only permission / GPS guidance is re-verified against the OS', () => {
+    assert.ok(isLocationGuidance('permission-needed'));
+    assert.ok(isLocationGuidance('permission-blocked'));
+    assert.ok(isLocationGuidance('services-off'));
+    assert.ok(!isLocationGuidance('ready'));
+    assert.ok(!isLocationGuidance('unavailable'));
   });
 });

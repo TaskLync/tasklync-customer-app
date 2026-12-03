@@ -1,10 +1,19 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { useLocationStore } from '../store/location.store';
 import { useCustomerCoords } from './useCustomerCoords';
 import { locationService } from '../services/location/location.service';
 import { startLocationBootstrap } from '../services/location/locationBootstrap';
-import { deriveLocationAvailability, type LocationAvailability } from '../utils/locationAvailability';
+import {
+  deriveLocationAvailability,
+  isLocationGuidance,
+  shouldStartLocating,
+  type LocationAvailability,
+} from '../utils/locationAvailability';
+
+/** Self-healing starts are rate limited app-wide (many components use this hook at once). */
+const AUTO_START_MIN_GAP_MS = 10_000;
+let lastAutoStartAt = 0;
 
 export interface UseLocationAvailabilityReturn {
   availability: LocationAvailability;
@@ -40,6 +49,30 @@ export function useLocationAvailability(): UseLocationAvailabilityReturn {
     isLocating,
     locationError,
   });
+
+  // Self-healing 1: access is usable but nothing has a position and nothing is looking for one
+  // (e.g. the only run started before "Allow" was tapped). Start locating — never wait forever.
+  useEffect(() => {
+    if (!shouldStartLocating(availability, isLocating)) return;
+    const now = Date.now();
+    if (now - lastAutoStartAt < AUTO_START_MIN_GAP_MS) return;
+    lastAutoStartAt = now;
+    void startLocationBootstrap();
+  }, [availability, isLocating]);
+
+  // Self-healing 2: before trusting "Allow location" / "Open Settings" / "Turn on location", read
+  // the OS once for this screen. A stale store value then corrects itself (and, if access turns
+  // out to be granted, self-healing 1 starts locating). One cheap, deduplicated read; no dialog.
+  const verifiedGuidanceRef = useRef(false);
+  const showsGuidance = isLocationGuidance(availability);
+  useEffect(() => {
+    if (!showsGuidance || verifiedGuidanceRef.current) return;
+    verifiedGuidanceRef.current = true;
+    void locationService
+      .checkLocationState()
+      .then((s) => useLocationStore.getState().applyPermissionState(s))
+      .catch(() => {});
+  }, [showsGuidance]);
 
   // A double tap must not open two system dialogs.
   const busyRef = useRef(false);

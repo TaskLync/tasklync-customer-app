@@ -1,49 +1,37 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
   ActivityIndicator,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  useWindowDimensions,
   Keyboard,
+  KeyboardAvoidingView,
+  LayoutChangeEvent,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
-  useSharedValue,
+  Extrapolation,
+  interpolate,
+  runOnJS,
   useAnimatedStyle,
-  withTiming,
-  withSequence,
-  Easing,
+  useSharedValue,
+  withSpring,
 } from 'react-native-reanimated';
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  DeleteIcon,
-  LocationIcon,
-  WarningIcon,
-} from '../ui/Icon/icons';
-import { AddressLabelChips } from './AddressLabelChips';
-import { AddressDetailsFields } from './AddressDetailsFields';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { CheckIcon } from '../ui/Icon/icons';
 import { Address, ReverseGeocodeResult } from '../../types/address.types';
-import {
-  EMPTY_ADDRESS_DETAILS,
-  cleanDetails,
-  composeAddressLine,
-  type AddressDetailsInput,
-} from '../../utils/addressDetails';
-import { findNearbySavedAddress, formatAddressLine } from '../../utils/address';
-import { fontFamily, radius, fontSize, shadows } from '../../design';
-import {
-  validateServiceArea,
-  SERVICE_UNAVAILABLE_MESSAGE,
-} from '../../config/serviceArea.config';
+import { composeAddressLine, type AddressDetailsInput } from '../../utils/addressDetails';
+import { findNearbySavedAddress } from '../../utils/address';
+import { fontFamily, radius } from '../../design';
+import { validateServiceArea, SERVICE_UNAVAILABLE_MESSAGE } from '../../config/serviceArea.config';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 import { showAlert } from '../feedback/AppAlert';
+
+/** The single address field ("House no. & street") is stored in `street`. */
+export const ADDRESS_INPUT_MAX = 100;
 
 export interface AddressConfirmSheetProps {
   reverseGeocodeResult: ReverseGeocodeResult | null;
@@ -53,36 +41,62 @@ export interface AddressConfirmSheetProps {
   currentAddressId?: string | null | undefined;
   isEditMode?: boolean | undefined;
   initialLabel?: string | undefined;
-  initialCustomLabel?: string | undefined;
-  initialNotes?: string | undefined;
-  /** Structured parts / directions of the address being edited. */
+  /** House / street / block parts of the address being edited (or of a restored draft). */
   initialDetails?: AddressDetailsInput | undefined;
-  /** e.g. "Pin is 240 m from your current location" — shown under the address. */
-  pinHint?: string | null | undefined;
-  /** Called on every details edit (the screen persists it as an unsaved draft). */
+  /** Called on every edit (the screen keeps it as an unsaved draft). */
   onDetailsChange?: ((details: AddressDetailsInput, label: string) => void) | undefined;
   isSaving?: boolean | undefined;
-  /**
-   * Resolve true ONLY once the backend confirmed the save. The sheet never shows "Saved!" before
-   * that (a failed save keeps the form exactly as the customer left it).
-   */
+  /** Resolve true ONLY once the backend confirmed the save. */
   onSaveAddress: (data: AddressConfirmPayload) => Promise<boolean> | boolean | void;
   onDeleteAddress?: (() => void) | undefined;
+  /** Changes whenever the customer drags the map: the sheet steps out of the way. */
+  collapseKey?: number | undefined;
+  /** Height of the collapsed sheet (incl. safe area) so the screen can size the map above it. */
+  onCollapsedHeightChange?: ((height: number) => void) | undefined;
 }
 
 export interface AddressConfirmPayload {
   label: string;
   custom_label?: string | undefined;
-  /** Directions for the professional (alias kept for older handlers). */
-  notes?: string | undefined;
   address_line: string;
   city: string;
   country?: string | undefined;
   lat: number;
   lng: number;
+  /**
+   * Detail columns to write. Only what changed is included; an empty string clears a column
+   * (user-service stores '' as NULL). Landmark / directions are never touched by this screen.
+   */
   details: Partial<Record<keyof AddressDetailsInput, string>>;
   /** Geocoder text for this pin at confirm time (audit trail). */
   geocoded_address?: string | undefined;
+}
+
+const PRESET_LABELS = ['Home', 'Office', 'Other'] as const;
+const SPRING = { damping: 24, stiffness: 260, mass: 0.8 };
+
+const norm = (s: string | null | undefined) => (s ?? '').trim().replace(/\s+/g, ' ');
+
+/** "House 12, Street 4, Block B" from the separate parts older addresses were saved with. */
+export function joinStreetParts(d: Partial<AddressDetailsInput> | null | undefined): string {
+  const out: string[] = [];
+  for (const part of [d?.house_unit, d?.street, d?.block_phase].map(norm)) {
+    if (part && !out.some((o) => o.toLowerCase().includes(part.toLowerCase()))) out.push(part);
+  }
+  return out.join(', ');
+}
+
+/** Primary line ("Street 4, Madina Town") + secondary line ("Faisalabad") for the selected point. */
+function splitAddress(result: ReverseGeocodeResult): { primary: string; secondary: string } {
+  if (result.source === 'coordinates') return { primary: 'Pinned location', secondary: `${result.lat.toFixed(5)}, ${result.lng.toFixed(5)}` };
+  const parts = norm(result.address_line || result.formatted_address)
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return { primary: result.city || 'Pinned location', secondary: '' };
+  if (parts.length === 1) return { primary: parts[0]!, secondary: result.city && result.city !== parts[0] ? result.city : '' };
+  const head = parts.length > 3 ? 2 : 1;
+  return { primary: parts.slice(0, head).join(', '), secondary: parts.slice(head).join(', ') };
 }
 
 export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
@@ -93,708 +107,548 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
   currentAddressId,
   isEditMode = false,
   initialLabel = 'Home',
-  initialCustomLabel = '',
-  initialNotes = '',
   initialDetails,
-  pinHint,
   onDetailsChange,
   isSaving = false,
   onSaveAddress,
   onDeleteAddress,
+  collapseKey,
+  onCollapsedHeightChange,
 }) => {
-  const { colors, palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
-  const [isKeyboardVisible, setIsKeyboardVisible] = useState<boolean>(false);
-  const [keyboardHeight, setKeyboardHeight] = useState<number>(0);
-  const isInputFocusedRef = useRef<boolean>(false);
+  const bottomPad = Math.max(insets.bottom, 12) + 8;
 
-  // Standardized edge-to-edge system navigation clearance (Uber/Careem/Foodpanda UX spec):
-  // When insets.bottom > 0 (Android 3-button nav, gesture navigation bar, or iOS home indicator),
-  // we add 14px of ergonomic breathing room above the system bar so the "Save Address" CTA
-  // never collides with or touches the system navigation area in light or dark mode.
-  // When insets.bottom is 0 (hardware navigation keys or older devices), we use a safe 20px baseline.
-  const bottomPadding = insets.bottom > 0 ? insets.bottom + 14 : 20;
+  // ── Form: one address field + a label ──
+  const initialInput = useMemo(() => joinStreetParts(initialDetails), [initialDetails]);
+  const [houseStreet, setHouseStreet] = useState<string>(initialInput);
+  const [label, setLabel] = useState<string>(initialLabel);
+  const [showInputError, setShowInputError] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const inputTouchedRef = useRef(false);
+  const inputRef = useRef<TextInput>(null);
 
-  // When keyboard is visible, the system navigation bar is already covered/cleared by the keyboard.
-  // We use a clean 12px ergonomic padding above the keyboard so the Save button does not float with dead space.
-  const activeBottomPadding = isKeyboardVisible ? 12 : bottomPadding;
-
-  const [isExpanded, setIsExpanded] = useState<boolean>(isEditMode);
-  const [selectedLabel, setSelectedLabel] = useState<string>(initialLabel);
-  const [customLabel, setCustomLabel] = useState<string>(initialCustomLabel);
-  const [details, setDetails] = useState<AddressDetailsInput>(() => ({
-    ...EMPTY_ADDRESS_DETAILS,
-    ...(initialDetails ?? {}),
-    instructions: initialDetails?.instructions || initialNotes || '',
-  }));
-  // Society/area is prefilled from the geocoder for each new pin until the customer edits it.
-  const areaTouchedRef = useRef<boolean>(Boolean(initialDetails?.area));
-  const [dismissDuplicateWarning, setDismissDuplicateWarning] = useState<boolean>(false);
-  const [isSuccessFeedback, setIsSuccessFeedback] = useState<boolean>(false);
-  const isMountedRef = useRef<boolean>(true);
+  // Edit mode / draft: the address can arrive after mount (cold start) — apply it until the customer types.
   useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
+    if (!inputTouchedRef.current) setHouseStreet(initialInput);
+  }, [initialInput]);
+  useEffect(() => {
+    setLabel(initialLabel);
+  }, [initialLabel]);
 
-  const handleDetailsChange = useCallback(
-    (next: AddressDetailsInput) => {
-      setDetails((prev) => {
-        if (next.area !== prev.area) areaTouchedRef.current = true;
-        return next;
-      });
-      onDetailsChange?.(next, selectedLabel);
+  const labelOptions = useMemo(() => {
+    const custom = !(PRESET_LABELS as readonly string[]).includes(initialLabel) && initialLabel.trim() ? [initialLabel] : [];
+    return [...PRESET_LABELS.slice(0, 2), ...custom, 'Other'];
+  }, [initialLabel]);
+
+  const emitDraft = useCallback(
+    (text: string, nextLabel: string) => {
+      onDetailsChange?.(
+        { house_unit: '', street: text, block_phase: '', area: '', landmark: '', instructions: '' },
+        nextLabel
+      );
     },
-    [onDetailsChange, selectedLabel]
+    [onDetailsChange]
   );
 
-  const geocodedArea = reverseGeocodeResult?.area || '';
-  useEffect(() => {
-    if (areaTouchedRef.current || !geocodedArea) return;
-    setDetails((prev) => (prev.area === geocodedArea ? prev : { ...prev, area: geocodedArea }));
-  }, [geocodedArea]);
-
-  // Cross-fade opacity for reverse-geocoded address preview
-  const textFadeOpacity = useSharedValue(1);
-
-  // Inactivity auto-expand timer
-  const stillnessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scrollViewRef = useRef<ScrollView>(null);
-  const focusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const keyboardScrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (focusTimeoutRef.current) {
-        clearTimeout(focusTimeoutRef.current);
-      }
-      if (keyboardScrollTimeoutRef.current) {
-        clearTimeout(keyboardScrollTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  // Listen for keyboard show/hide to adapt bottom padding, sheet height, and auto-scroll
-  useEffect(() => {
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-
-    const showSub = Keyboard.addListener(showEvent, (e) => {
-      setIsKeyboardVisible(true);
-      const measuredHeight = e?.endCoordinates?.height || 280;
-      setKeyboardHeight(measuredHeight);
-
-      // If an input is currently active, scroll to reveal it once the keyboard is fully displayed
-      if (isInputFocusedRef.current) {
-        if (keyboardScrollTimeoutRef.current) {
-          clearTimeout(keyboardScrollTimeoutRef.current);
-        }
-        keyboardScrollTimeoutRef.current = setTimeout(
-          () => {
-            scrollViewRef.current?.scrollToEnd({ animated: true });
-          },
-          Platform.OS === 'ios' ? 60 : 100
-        );
-      }
-    });
-
-    const hideSub = Keyboard.addListener(hideEvent, () => {
-      setIsKeyboardVisible(false);
-      setKeyboardHeight(0);
-    });
-
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
-
-  const handleInputFocus = useCallback(() => {
-    isInputFocusedRef.current = true;
-    if (!isExpanded) {
-      setIsExpanded(true);
-    }
-    if (focusTimeoutRef.current) {
-      clearTimeout(focusTimeoutRef.current);
-    }
-    focusTimeoutRef.current = setTimeout(
-      () => {
-        scrollViewRef.current?.scrollToEnd({ animated: true });
-      },
-      Platform.OS === 'ios' ? 120 : 160
-    );
-  }, [isExpanded]);
-
-  const handleInputBlur = useCallback(() => {
-    isInputFocusedRef.current = false;
-  }, []);
-
-  useEffect(() => {
-    if (isEditMode) {
-      setIsExpanded(true);
-    }
-  }, [isEditMode]);
-
-  useEffect(() => {
-    if (initialLabel) setSelectedLabel(initialLabel);
-    if (initialCustomLabel) setCustomLabel(initialCustomLabel);
-  }, [initialLabel, initialCustomLabel]);
-
-  // Edit mode: the saved address loads after mount on a cold start — apply it once it arrives.
-  const initialDetailsKey = initialDetails ? JSON.stringify(initialDetails) : initialNotes;
-  useEffect(() => {
-    if (!initialDetails && !initialNotes) return;
-    if (initialDetails?.area) areaTouchedRef.current = true;
-    setDetails({
-      ...EMPTY_ADDRESS_DETAILS,
-      ...(initialDetails ?? {}),
-      instructions: initialDetails?.instructions || initialNotes || '',
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialDetailsKey]);
-
-  // Smooth cross-fade on address updates
-  useEffect(() => {
-    textFadeOpacity.value = withSequence(
-      withTiming(0.4, { duration: 60 }),
-      withTiming(1, { duration: 120, easing: Easing.out(Easing.ease) })
-    );
-    return () => {
-      textFadeOpacity.value = 1;
-    };
-  }, [reverseGeocodeResult?.address_line, textFadeOpacity]);
-
-  // Auto-expand after 1.5s of map being still (unless user manually collapsed)
-  useEffect(() => {
-    if (!isExpanded && !isGeocoding && reverseGeocodeResult) {
-      stillnessTimerRef.current = setTimeout(() => {
-        setIsExpanded(true);
-      }, 1500);
-    }
-    return () => {
-      if (stillnessTimerRef.current) {
-        clearTimeout(stillnessTimerRef.current);
-      }
-    };
-  }, [isExpanded, isGeocoding, reverseGeocodeResult]);
-
-  const toggleExpand = () => {
-    Keyboard.dismiss();
-    setIsExpanded((prev) => !prev);
+  const handleChangeText = (text: string) => {
+    inputTouchedRef.current = true;
+    setHouseStreet(text);
+    if (showInputError && norm(text)) setShowInputError(false);
+    emitDraft(text, label);
   };
 
-  // Duplicate address detection (~15m radius)
-  const nearbyAddress =
-    reverseGeocodeResult &&
-    typeof reverseGeocodeResult.lat === 'number' &&
-    !isNaN(reverseGeocodeResult.lat) &&
-    typeof reverseGeocodeResult.lng === 'number' &&
-    !isNaN(reverseGeocodeResult.lng) &&
-    !dismissDuplicateWarning
-      ? findNearbySavedAddress(
-          { lat: reverseGeocodeResult.lat, lng: reverseGeocodeResult.lng },
-          (savedAddresses || []).filter((a) => a && a.id !== currentAddressId),
-          15
-        )
-      : null;
+  const handleSelectLabel = (next: string) => {
+    setLabel(next);
+    emitDraft(houseStreet, next);
+  };
 
-  const currentAddressText = reverseGeocodeResult
-    ? formatAddressLine(reverseGeocodeResult)
-    : isGeocoding
-    ? 'Locating pinpoint address...'
-    : geocodingError || 'Select a point on the map';
+  // ── Drag between collapsed (address + Save) and expanded (+ label and address field) ──
+  const progress = useSharedValue(isEditMode ? 1 : 0);
+  const extraHeight = useSharedValue(0);
+  const dragStart = useSharedValue(0);
+  const [expanded, setExpanded] = useState<boolean>(isEditMode);
 
-  const hasValidCoords =
-    Boolean(reverseGeocodeResult) &&
-    typeof reverseGeocodeResult?.lat === 'number' &&
-    !isNaN(reverseGeocodeResult.lat) &&
-    typeof reverseGeocodeResult?.lng === 'number' &&
-    !isNaN(reverseGeocodeResult.lng);
+  const snapTo = useCallback(
+    (to: 0 | 1) => {
+      progress.value = withSpring(to, SPRING);
+      setExpanded(to === 1);
+      if (to === 0) Keyboard.dismiss();
+    },
+    [progress]
+  );
 
-  const isServiceable =
-    hasValidCoords && reverseGeocodeResult
-      ? validateServiceArea({ lat: reverseGeocodeResult.lat, lng: reverseGeocodeResult.lng }).isServiceable
-      : true;
+  useEffect(() => {
+    if (collapseKey === undefined || collapseKey === 0) return;
+    if (inputRef.current?.isFocused()) return;
+    snapTo(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collapseKey]);
 
-  const isFormValid =
-    hasValidCoords &&
-    (selectedLabel === 'Home' ||
-      selectedLabel === 'Office' ||
-      (selectedLabel === 'Other' && customLabel.trim().length > 0) ||
-      Boolean(selectedLabel && selectedLabel.trim().length > 0));
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetY([-8, 8])
+        .onStart(() => {
+          dragStart.value = progress.value;
+        })
+        .onUpdate((e) => {
+          const range = Math.max(extraHeight.value, 1);
+          progress.value = Math.min(1, Math.max(0, dragStart.value - e.translationY / range));
+        })
+        .onEnd((e) => {
+          const to: 0 | 1 = e.velocityY < -400 ? 1 : e.velocityY > 400 ? 0 : progress.value > 0.5 ? 1 : 0;
+          progress.value = withSpring(to, SPRING);
+          runOnJS(setExpanded)(to === 1);
+          if (to === 0) runOnJS(Keyboard.dismiss)();
+        }),
+    [dragStart, extraHeight, progress]
+  );
+
+  const extraStyle = useAnimatedStyle(() => ({
+    height: extraHeight.value > 0 ? progress.value * extraHeight.value : undefined,
+    opacity: interpolate(progress.value, [0, 0.6, 1], [0, 0.4, 1], Extrapolation.CLAMP),
+  }));
+
+  const onExtraLayout = (e: LayoutChangeEvent) => {
+    const h = e.nativeEvent.layout.height;
+    if (h > 0 && Math.abs(h - extraHeight.value) > 0.5) extraHeight.value = h;
+  };
+
+  // Collapsed sheet = header (handle + address) + footer (Save). Both have fixed heights, so the map
+  // above never jumps while the customer pans.
+  const headerHRef = useRef(0);
+  const footerHRef = useRef(0);
+  const reportCollapsed = () => {
+    if (headerHRef.current > 0 && footerHRef.current > 0) {
+      onCollapsedHeightChange?.(Math.round(headerHRef.current + footerHRef.current));
+    }
+  };
+  const onHeaderLayout = (e: LayoutChangeEvent) => {
+    headerHRef.current = e.nativeEvent.layout.height;
+    reportCollapsed();
+  };
+  const onFooterLayout = (e: LayoutChangeEvent) => {
+    footerHRef.current = e.nativeEvent.layout.height;
+    reportCollapsed();
+  };
+
+  // ── What the pin points at ──
+  const hasPoint =
+    !!reverseGeocodeResult && Number.isFinite(reverseGeocodeResult.lat) && Number.isFinite(reverseGeocodeResult.lng);
+  const isServiceable = hasPoint ? validateServiceArea({ lat: reverseGeocodeResult!.lat, lng: reverseGeocodeResult!.lng }).isServiceable : true;
+  const nearby = hasPoint
+    ? findNearbySavedAddress(
+        { lat: reverseGeocodeResult!.lat, lng: reverseGeocodeResult!.lng },
+        savedAddresses.filter((a) => a && a.id !== currentAddressId),
+        15
+      )
+    : null;
+  const lines = reverseGeocodeResult ? splitAddress(reverseGeocodeResult) : null;
+  const attribution =
+    reverseGeocodeResult?.source === 'osm' ? 'Address data © OpenStreetMap contributors' : null;
+
+  const inputValue = norm(houseStreet);
+  const inputTooLong = inputValue.length > ADDRESS_INPUT_MAX;
+  const canSave = hasPoint && isServiceable && !isGeocoding && !isSaving && !saved && !inputTooLong;
 
   const handleSave = async () => {
+    if (!canSave || !reverseGeocodeResult) return;
+    if (!inputValue) {
+      // The one thing the professional needs to find the door.
+      setShowInputError(true);
+      snapTo(1);
+      setTimeout(() => inputRef.current?.focus(), 250);
+      return;
+    }
     Keyboard.dismiss();
-    // Never save while the address for the current pin is still resolving (it would describe the previous spot)
-    if (!isFormValid || !reverseGeocodeResult || !isServiceable || isSaving || isGeocoding) return;
 
-    const finalLabel =
-      selectedLabel === 'Other' ? customLabel.trim() || 'Other' : selectedLabel;
-
-    const cleaned = cleanDetails(details);
-    // Geocoder text is only a description of the pin; "Location (lat, lng)" is not an address line.
     const geocodedLine = reverseGeocodeResult.source === 'coordinates' ? '' : reverseGeocodeResult.address_line;
-    const composed = composeAddressLine(cleaned, geocodedLine);
+    const area = reverseGeocodeResult.area || '';
+    const inputChanged = inputValue !== norm(initialInput);
 
+    let details: AddressConfirmPayload['details'] = {};
+    let lineParts: Partial<AddressDetailsInput>;
+    if (!isEditMode) {
+      details = { street: inputValue, ...(area ? { area } : {}) };
+      lineParts = details;
+    } else if (inputChanged) {
+      // One field replaces the old house / street / block parts.
+      details = { street: inputValue, house_unit: '', block_phase: '' };
+      lineParts = { street: inputValue, ...(initialDetails?.area ? { area: initialDetails.area } : {}) };
+    } else {
+      lineParts = { ...initialDetails };
+    }
+
+    const finalLabel = label.trim() || 'Home';
     const confirmed = await onSaveAddress({
       label: finalLabel,
-      custom_label: selectedLabel === 'Other' ? customLabel.trim() : undefined,
-      notes: cleaned.instructions,
-      address_line: composed || reverseGeocodeResult.address_line || currentAddressText,
+      custom_label: (PRESET_LABELS as readonly string[]).includes(finalLabel) ? undefined : finalLabel,
+      address_line: composeAddressLine(lineParts, geocodedLine) || inputValue,
       city: reverseGeocodeResult.city || '',
       country: reverseGeocodeResult.country || undefined,
       lat: reverseGeocodeResult.lat,
       lng: reverseGeocodeResult.lng,
-      details: cleaned,
+      details,
       geocoded_address: geocodedLine || undefined,
     });
-    // Only a backend-confirmed save gets the success state (never claim a save that failed).
-    if (confirmed === true && isMountedRef.current) setIsSuccessFeedback(true);
+    if (confirmed === true) setSaved(true);
   };
-
-  const needsMoreDetail =
-    !!reverseGeocodeResult &&
-    (reverseGeocodeResult.source === 'coordinates' ||
-      reverseGeocodeResult.tier === 'locality' ||
-      reverseGeocodeResult.tier === 'city' ||
-      reverseGeocodeResult.approximate === true);
-  const attribution =
-    reverseGeocodeResult?.source === 'osm'
-      ? 'Address data © OpenStreetMap contributors'
-      : reverseGeocodeResult?.source === 'google' || reverseGeocodeResult?.source === 'search'
-      ? 'Address data: Google'
-      : null;
 
   const handleDelete = () => {
     if (!onDeleteAddress) return;
-
-    showAlert(
-      'Delete address?',
-      'This saved address will be removed.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            onDeleteAddress();
-          },
-        },
-      ]
-    );
+    showAlert('Delete address?', 'This saved address will be removed.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: onDeleteAddress },
+    ]);
   };
 
-  const animatedAddressStyle = useAnimatedStyle(() => ({
-    opacity: textFadeOpacity.value,
-  }));
-
-  // Dynamic height constraint when keyboard is open to guarantee the sheet never
-  // collides with the top search bar overlay even on compact screens.
-  const maxAllowedHeight = isKeyboardVisible
-    ? Math.max(220, windowHeight - keyboardHeight - (insets.top + 68))
-    : Platform.OS === 'ios'
-    ? 480
-    : 440;
-
-  const sheetWrapperProps = {
-    behavior: 'padding' as const,
-    keyboardVerticalOffset: Platform.OS === 'ios' ? 10 : 0,
-    style: styles.keyboardContainer,
-  };
+  const saveLabel = saved ? 'Saved' : isEditMode ? 'Save changes' : 'Save address';
 
   return (
-    <KeyboardAvoidingView {...sheetWrapperProps}>
-      <View
-        style={[styles.sheetContainer, isExpanded
-            ? [styles.sheetExpanded, { maxHeight: maxAllowedHeight }]
-            : styles.sheetCollapsed, { paddingBottom: activeBottomPadding }]}
-      >
-        {/* Draggable Handle & Address Header */}
-        <View collapsable={false}>
-            {/* Drag Handle Bar */}
-            <Pressable
-              onPress={toggleExpand}
-              style={styles.handleContainer}
-              accessibilityRole="button"
-              accessibilityLabel={isExpanded ? 'Collapse address details' : 'Expand address details'}
-            >
-              <View style={[styles.handle]} />
-            </Pressable>
+    <KeyboardAvoidingView
+      behavior="padding"
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
+      style={styles.keyboardContainer}
+      pointerEvents="box-none"
+    >
+      <View style={styles.sheet}>
+        {/* Header: handle + where the pin is (drag here to expand / collapse) */}
+        <View onLayout={onHeaderLayout}>
+          <GestureDetector gesture={pan}>
+            <View collapsable={false}>
+              <Pressable
+                onPress={() => snapTo(expanded ? 0 : 1)}
+                style={styles.handleArea}
+                accessibilityRole="button"
+                accessibilityLabel={expanded ? 'Hide address details' : 'Show address details'}
+                hitSlop={8}
+              >
+                <View style={styles.handle} />
+              </Pressable>
 
-            {/* Address Header Preview */}
-            <Pressable onPress={toggleExpand} style={styles.headerRow}>
-              <View style={[styles.pinIconWrap]}>
-                <LocationIcon size={20} color={colors.iconPrimary} strokeWidth={2.4} />
-              </View>
-              <View style={styles.headerTextWrap}>
-                <Text style={[styles.headerSectionTitle]} maxFontSizeMultiplier={1.3}>
-                  Location
-                </Text>
-                <Animated.Text
-                  style={[styles.addressPreviewText, animatedAddressStyle]}
-                  numberOfLines={isExpanded ? 2 : 1}
-                  maxFontSizeMultiplier={1.3}
-                >
-                  {currentAddressText}
-                </Animated.Text>
-                {Boolean(pinHint) && (
-                  <Text style={styles.pinHintText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-                    {pinHint}
-                  </Text>
-                )}
-              </View>
-              <View style={styles.expandChevronWrap}>
-                {isExpanded ? (
-                  <ChevronDownIcon size={20} color={colors.iconSecondary} />
+              <View style={styles.addressBlock} accessibilityLiveRegion="polite">
+                {isGeocoding || !lines ? (
+                  <View style={styles.loadingRow}>
+                    {isGeocoding ? <ActivityIndicator size="small" color={colors.neutralInkSecondary} /> : null}
+                    <Text style={styles.secondaryLine} numberOfLines={2} maxFontSizeMultiplier={1.3}>
+                      {isGeocoding ? 'Finding the address…' : geocodingError || 'Move the map to place the pin'}
+                    </Text>
+                  </View>
                 ) : (
-                  <ChevronUpIcon size={20} color={colors.iconSecondary} />
+                  <>
+                    <Text style={styles.primaryLine} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                      {lines.primary}
+                    </Text>
+                    {lines.secondary ? (
+                      <Text style={styles.secondaryLine} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                        {lines.secondary}
+                      </Text>
+                    ) : null}
+                  </>
                 )}
+                {!isServiceable ? (
+                  <Text style={styles.errorLine} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                    {SERVICE_UNAVAILABLE_MESSAGE}
+                  </Text>
+                ) : nearby && !isGeocoding ? (
+                  <Text style={styles.noteLine} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                    Already saved here as {nearby.label}
+                  </Text>
+                ) : reverseGeocodeResult?.approximate && !isGeocoding ? (
+                  <Text style={styles.noteLine} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                    Approximate. Move the map so the pin is on your door.
+                  </Text>
+                ) : null}
               </View>
-            </Pressable>
-          </View>
+            </View>
+          </GestureDetector>
+        </View>
 
-        {/* Expanded Form Content */}
-        {isExpanded && (
-          <ScrollView
-            ref={scrollViewRef}
-            style={styles.formScrollView}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-            contentContainerStyle={styles.expandedScrollContent}
-          >
-            {/* Duplicate Address Soft Warning (Non-blocking) */}
-            {Boolean(nearbyAddress) && (
-              <View style={styles.duplicateWarning}>
-                <WarningIcon size={16} color={palette.warningDark} strokeWidth={2.2} />
-                <Text style={styles.duplicateWarningText} maxFontSizeMultiplier={1.3}>
-                  This looks similar to your saved &quot;{nearbyAddress?.label}&quot; address.
-                </Text>
-                <Pressable
-                  onPress={() => setDismissDuplicateWarning(true)}
-                  style={styles.duplicateDismissBtn}
-                  accessibilityLabel="Dismiss warning"
-                >
-                  <Text style={styles.duplicateDismissText}>Dismiss</Text>
-                </Pressable>
-              </View>
-            )}
-
-            {/* Approximate / area-only result: the pin and details must carry the precision */}
-            {needsMoreDetail && (
-              <View style={styles.duplicateWarning}>
-                <WarningIcon size={16} color={palette.warningDark} strokeWidth={2.2} />
-                <Text style={styles.duplicateWarningText} maxFontSizeMultiplier={1.3}>
-                  {reverseGeocodeResult?.approximate
-                    ? 'This is an approximate area. Move the map so the pin sits on your door, then add your house and street.'
-                    : 'We could only find the area for this pin. Add your house, street and a landmark so the worker can find you.'}
-                </Text>
-              </View>
-            )}
-
-            <Text style={styles.pinGuidanceText} maxFontSizeMultiplier={1.3}>
-              Place the pin on the gate or door the worker should come to.
+        {/* Expanded part: label + the one address field */}
+        <Animated.View style={[styles.extraClip, extraStyle]} pointerEvents={expanded ? 'auto' : 'none'}>
+          <View onLayout={onExtraLayout} style={styles.extra}>
+            <Text style={styles.fieldLabel} maxFontSizeMultiplier={1.3}>
+              House no. & street
             </Text>
-
-            {/* Label Chips (Home / Office / Other) */}
-            <AddressLabelChips
-              selectedLabel={selectedLabel}
-              customLabel={customLabel}
-              onSelectLabel={setSelectedLabel}
-              onChangeCustomLabel={setCustomLabel}
-              onFocusCustomLabel={handleInputFocus}
-              onBlurCustomLabel={handleInputBlur}
+            <TextInput
+              ref={inputRef}
+              value={houseStreet}
+              onChangeText={handleChangeText}
+              onFocus={() => snapTo(1)}
+              placeholder="e.g. House 12, Street 4"
+              placeholderTextColor={colors.placeholder}
+              style={[styles.input, (showInputError || inputTooLong) && styles.inputError]}
+              maxLength={ADDRESS_INPUT_MAX + 20}
+              autoCapitalize="words"
+              autoCorrect={false}
+              returnKeyType="done"
+              onSubmitEditing={handleSave}
+              accessibilityLabel="House number and street"
+              accessibilityHint="Helps the professional find your door"
+              maxFontSizeMultiplier={1.3}
             />
+            {showInputError || inputTooLong ? (
+              <Text style={styles.errorLine} maxFontSizeMultiplier={1.3}>
+                {inputTooLong
+                  ? `Keep it under ${ADDRESS_INPUT_MAX} characters`
+                  : 'Add your house number and street so the professional can find you'}
+              </Text>
+            ) : null}
 
-            {/* House / street / block / society / landmark / directions */}
-            <AddressDetailsFields
-              value={details}
-              onChange={handleDetailsChange}
-              onFocus={handleInputFocus}
-              onBlur={handleInputBlur}
-            />
+            <View style={styles.labelRow} accessibilityRole="radiogroup" accessibilityLabel="Save as">
+              {labelOptions.map((opt) => {
+                const selected = label === opt;
+                return (
+                  <Pressable
+                    key={opt}
+                    onPress={() => handleSelectLabel(opt)}
+                    style={[styles.labelChip, selected && styles.labelChipSelected]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                  >
+                    <Text style={[styles.labelChipText, selected && styles.labelChipTextSelected]} maxFontSizeMultiplier={1.3}>
+                      {opt}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
 
-            {Boolean(attribution) && (
-              <Text style={styles.attributionText} maxFontSizeMultiplier={1.2}>
+            {attribution ? (
+              <Text style={styles.attribution} maxFontSizeMultiplier={1.2}>
                 {attribution}
               </Text>
-            )}
+            ) : null}
 
-            {/* In Edit Mode: Destructive Delete Link */}
-            {isEditMode && onDeleteAddress && (
-              <Pressable
-                onPress={handleDelete}
-                style={styles.deleteLinkContainer}
-                accessibilityRole="button"
-                accessibilityLabel="Delete this address"
-              >
-                <DeleteIcon size={15} color={palette.danger} strokeWidth={2.2} />
-                <Text style={styles.deleteLinkText} maxFontSizeMultiplier={1.3}>
-                  Delete this address
+            {isEditMode && onDeleteAddress ? (
+              <Pressable onPress={handleDelete} style={styles.deleteButton} accessibilityRole="button" hitSlop={6}>
+                <Text style={styles.deleteText} maxFontSizeMultiplier={1.3}>
+                  Delete address
                 </Text>
               </Pressable>
-            )}
-          </ScrollView>
-        )}
-
-        {/* Out-of-service restriction banner */}
-        {!isServiceable && Boolean(reverseGeocodeResult) && (
-          <View style={styles.restrictionBanner}>
-            <WarningIcon size={16} color={palette.danger} strokeWidth={2.2} />
-            <Text style={styles.restrictionBannerText} maxFontSizeMultiplier={1.3}>
-              {SERVICE_UNAVAILABLE_MESSAGE}
-            </Text>
+            ) : null}
+            <View style={styles.extraBottomSpace} />
           </View>
-        )}
+        </Animated.View>
 
-        {/* Sticky Action Button (52px, Radius-Pill) */}
-        <View style={styles.ctaContainer}>
-          <Pressable
+        {/* Footer: Save is reachable in every state */}
+        <View onLayout={onFooterLayout} style={[styles.footer, { paddingBottom: bottomPad }]}>
+          <SaveButton
+            label={saveLabel}
+            disabled={!canSave}
+            busy={isSaving}
+            done={saved}
             onPress={handleSave}
-            disabled={!isFormValid || !isServiceable || isSaving || isGeocoding}
-            style={({ pressed }) => [
-              styles.saveButton,
-              (!isFormValid || !isServiceable) && (styles.saveButtonDisabled),
-              isSuccessFeedback && styles.saveButtonSuccess,
-              pressed && isFormValid && isServiceable && styles.saveButtonPressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={isEditMode ? 'Update Address' : 'Save Address'}
-            accessibilityState={{ disabled: !isFormValid || !isServiceable || isSaving }}
-          >
-            {isSaving ? (
-              <ActivityIndicator size="small" color={palette.pureWhite} />
-            ) : isSuccessFeedback ? (
-              <View style={styles.successRow}>
-                <CheckIcon size={18} color={palette.pureWhite} strokeWidth={3} />
-                <Text style={styles.saveButtonText} maxFontSizeMultiplier={1.3}>
-                  {isEditMode ? 'Updated' : 'Saved'}
-                </Text>
-              </View>
-            ) : (
-              <Text
-                style={[
-                  styles.saveButtonText,
-                  (!isFormValid || !isServiceable) && (styles.saveButtonTextDisabled),
-                ]}
-                maxFontSizeMultiplier={1.3}
-              >
-                {!isServiceable && Boolean(reverseGeocodeResult)
-                  ? 'Outside Service Area'
-                  : isEditMode
-                  ? 'Update Address'
-                  : 'Save Address'}
-              </Text>
-            )}
-          </Pressable>
+            styles={styles}
+            spinnerColor={colors.buttonPrimaryText}
+          />
         </View>
       </View>
     </KeyboardAvoidingView>
   );
 };
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
-  keyboardContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    zIndex: 28,
-  },
-  sheetContainer: {
-    backgroundColor: colors.bottomSheetBackground,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderWidth: 1,
-    borderColor: palette.gray200,
-    ...shadows.xl,
-    paddingHorizontal: 20,
-  },
-  sheetCollapsed: {
-    maxHeight: 200,
-  },
-  sheetExpanded: {
-    maxHeight: Platform.OS === 'ios' ? 480 : 440,
-  },
-  formScrollView: {
-    flexShrink: 1,
-  },
-  handleContainer: {
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  handle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: palette.gray300,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-  pinIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.bgHover,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  headerTextWrap: {
-    flex: 1,
-  },
-  headerSectionTitle: {
-    fontFamily: fontFamily.jakarta.semiBold,
-    fontSize: 11,
-    lineHeight: 14,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  addressPreviewText: {
-    fontFamily: fontFamily.jakarta.medium,
-    fontSize: 15,
-    lineHeight: 20,
-    color: colors.textPrimary,
-    marginTop: 2,
-  },
-  expandChevronWrap: {
-    padding: 6,
-  },
-  pinHintText: {
-    fontFamily: fontFamily.jakarta.medium,
-    fontSize: 12,
-    lineHeight: 16,
-    color: palette.warningDark,
-    marginTop: 2,
-  },
-  pinGuidanceText: {
-    fontFamily: fontFamily.jakarta.regular,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.textMuted,
-    marginTop: 4,
-    marginBottom: 2,
-  },
-  attributionText: {
-    fontFamily: fontFamily.jakarta.regular,
-    fontSize: 10,
-    lineHeight: 14,
-    color: colors.textMuted,
-    marginTop: 4,
-  },
-  expandedScrollContent: {
-    paddingTop: 4,
-    paddingBottom: 8,
-  },
-  duplicateWarning: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: palette.warningLight,
-    borderWidth: 1,
-    borderColor: palette.warning,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginVertical: 8,
-    gap: 8,
-  },
-  restrictionBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: palette.dangerLight,
-    borderWidth: 1,
-    borderColor: palette.danger,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginTop: 8,
-    marginBottom: 4,
-    gap: 8,
-  },
-  restrictionBannerText: {
-    flex: 1,
-    fontFamily: fontFamily.jakarta.semiBold,
-    fontSize: 12,
-    lineHeight: 16,
-    color: palette.danger,
-  },
-  duplicateWarningText: {
-    flex: 1,
-    fontFamily: fontFamily.jakarta.medium,
-    fontSize: 12,
-    lineHeight: 16,
-    color: palette.warningDark,
-  },
-  duplicateDismissBtn: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  duplicateDismissText: {
-    fontFamily: fontFamily.jakarta.semiBold,
-    fontSize: 11,
-    color: palette.warningDark,
-    textDecorationLine: 'underline',
-  },
-  deleteLinkContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    marginTop: 4,
-  },
-  deleteLinkText: {
-    fontFamily: fontFamily.jakarta.semiBold,
-    fontSize: 13,
-    color: palette.danger,
-  },
-  ctaContainer: {
-    paddingTop: 10,
-  },
-  saveButton: {
-    height: 52,
-    borderRadius: radius.pill,
-    backgroundColor: colors.buttonPrimary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: palette.black,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  saveButtonPressed: {
-    backgroundColor: colors.buttonPrimaryPressed,
-    transform: [{ scale: 0.98 }],
-  },
-  saveButtonDisabled: {
-    backgroundColor: palette.gray200,
-    shadowOpacity: 0,
-    elevation: 0,
-  },
-  saveButtonSuccess: {
-    backgroundColor: palette.green500,
-  },
-  saveButtonText: {
-    fontFamily: fontFamily.poppins.semiBold,
-    fontSize: fontSize.body1,
-    lineHeight: 22,
-    color: palette.pureWhite,
-  },
-  saveButtonTextDisabled: {
-    color: palette.gray400,
-  },
-  successRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-});
+const SaveButton: React.FC<{
+  label: string;
+  disabled: boolean;
+  busy: boolean;
+  done: boolean;
+  onPress: () => void;
+  styles: ReturnType<typeof createStyles>;
+  spinnerColor: string;
+}> = ({ label, disabled, busy, done, onPress, styles, spinnerColor }) => (
+  <Pressable
+    onPress={onPress}
+    disabled={disabled}
+    style={({ pressed }) => [styles.saveButton, disabled && !busy && !done && styles.saveButtonDisabled, pressed && styles.saveButtonPressed]}
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    accessibilityState={{ disabled, busy }}
+  >
+    {busy ? (
+      <ActivityIndicator size="small" color={spinnerColor} />
+    ) : (
+      <>
+        {done ? <CheckIcon size={18} color={spinnerColor} strokeWidth={2.6} /> : null}
+        <Text style={[styles.saveText, disabled && !done && styles.saveTextDisabled]} maxFontSizeMultiplier={1.3}>
+          {label}
+        </Text>
+      </>
+    )}
+  </Pressable>
+);
+
+const createStyles = ({ colors }: AppTheme) =>
+  StyleSheet.create({
+    keyboardContainer: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      zIndex: 40,
+    },
+    sheet: {
+      backgroundColor: colors.neutralBg,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: -2 },
+      shadowOpacity: 0.08,
+      shadowRadius: 12,
+      elevation: 12,
+    },
+    handleArea: {
+      alignItems: 'center',
+      paddingTop: 8,
+      paddingBottom: 10,
+    },
+    handle: {
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.neutralInkTertiary,
+    },
+    addressBlock: {
+      paddingHorizontal: 20,
+      paddingBottom: 12,
+      height: 78,
+      justifyContent: 'center',
+    },
+    loadingRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      minHeight: 44,
+    },
+    primaryLine: {
+      fontFamily: fontFamily.jakarta.semiBold,
+      fontSize: 17,
+      lineHeight: 22,
+      color: colors.neutralInk,
+    },
+    secondaryLine: {
+      flexShrink: 1,
+      marginTop: 2,
+      fontFamily: fontFamily.jakarta.regular,
+      fontSize: 14,
+      lineHeight: 19,
+      color: colors.neutralInkSecondary,
+    },
+    noteLine: {
+      marginTop: 6,
+      fontFamily: fontFamily.jakarta.medium,
+      fontSize: 13,
+      lineHeight: 17,
+      color: colors.neutralInkSecondary,
+    },
+    errorLine: {
+      marginTop: 6,
+      fontFamily: fontFamily.jakarta.medium,
+      fontSize: 13,
+      lineHeight: 17,
+      color: colors.textDanger,
+    },
+    extraClip: {
+      overflow: 'hidden',
+    },
+    extra: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      paddingHorizontal: 20,
+    },
+    fieldLabel: {
+      fontFamily: fontFamily.jakarta.medium,
+      fontSize: 13,
+      color: colors.neutralInkSecondary,
+      marginBottom: 6,
+    },
+    input: {
+      height: 50,
+      borderRadius: radius.md,
+      backgroundColor: colors.neutralFill,
+      paddingHorizontal: 14,
+      fontFamily: fontFamily.jakarta.medium,
+      fontSize: 16,
+      color: colors.neutralInk,
+      borderWidth: 1,
+      borderColor: 'transparent',
+    },
+    inputError: {
+      borderColor: colors.borderError,
+    },
+    labelRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      marginTop: 16,
+    },
+    labelChip: {
+      height: 36,
+      paddingHorizontal: 16,
+      borderRadius: radius.pill,
+      backgroundColor: colors.neutralFill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    labelChipSelected: {
+      backgroundColor: colors.neutralInk,
+    },
+    labelChipText: {
+      fontFamily: fontFamily.jakarta.medium,
+      fontSize: 14,
+      color: colors.neutralInk,
+    },
+    labelChipTextSelected: {
+      color: colors.neutralOnInk,
+    },
+    attribution: {
+      marginTop: 10,
+      fontFamily: fontFamily.jakarta.regular,
+      fontSize: 11,
+      color: colors.neutralInkSecondary,
+    },
+    footer: {
+      paddingHorizontal: 20,
+      paddingTop: 4,
+    },
+    extraBottomSpace: {
+      height: 16,
+    },
+    saveButton: {
+      height: 52,
+      borderRadius: radius.md,
+      backgroundColor: colors.buttonPrimary,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+    },
+    saveButtonPressed: {
+      backgroundColor: colors.buttonPrimaryPressed,
+    },
+    saveButtonDisabled: {
+      backgroundColor: colors.buttonPrimaryDisabled,
+    },
+    saveText: {
+      fontFamily: fontFamily.jakarta.semiBold,
+      fontSize: 16,
+      color: colors.buttonPrimaryText,
+    },
+    saveTextDisabled: {
+      color: colors.buttonPrimaryDisabledText,
+    },
+    deleteButton: {
+      alignSelf: 'flex-start',
+      paddingVertical: 10,
+      marginTop: 8,
+    },
+    deleteText: {
+      fontFamily: fontFamily.jakarta.medium,
+      fontSize: 14,
+      color: colors.textDanger,
+    },
+  });

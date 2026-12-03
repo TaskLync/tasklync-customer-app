@@ -6,7 +6,6 @@ import { WorkerNearby } from '../../types/worker.types';
 import { UserMarker } from './UserMarker';
 import { WorkerMarker } from './WorkerMarker';
 import { RadiusCircle } from './RadiusCircle';
-import { FAISALABAD_CENTER, validateServiceArea } from '../../config/serviceArea.config';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from '../../design/mapStyles';
 
@@ -14,8 +13,11 @@ interface MapCanvasProps {
   mapRef: RefObject<MapView | null>;
   /** Verified live GPS fix (blue "you are here" dot). Null when no fresh fix exists. */
   userLocation: Coordinates | null;
-  /** Where nearby workers are being searched (live GPS or the selected saved address). */
-  searchCenter?: Coordinates | null;
+  /**
+   * Where nearby workers are being searched (live GPS or the selected saved address). Required: the
+   * screen shows the map only once the customer's real position is known (never a city centre).
+   */
+  searchCenter: Coordinates;
   workers: WorkerNearby[];
   selectedId: string | null;
   onSelectWorker: (worker: WorkerNearby) => void;
@@ -37,13 +39,10 @@ export const MapCanvas: FC<MapCanvasProps> = memo(({
 }) => {
   const { isDark } = useAppTheme();
   const styles = useThemedStyles(createStyles);
-  const center = searchCenter ?? userLocation;
-  const isUserLocationServiceable = Boolean(
-    center && validateServiceArea(center).isServiceable
-  );
+  const center = searchCenter;
   const defaultRegion: Region = initialRegion || {
-    latitude: isUserLocationServiceable && center ? center.lat : FAISALABAD_CENTER.lat,
-    longitude: isUserLocationServiceable && center ? center.lng : FAISALABAD_CENTER.lng,
+    latitude: center.lat,
+    longitude: center.lng,
     latitudeDelta: 0.04,
     longitudeDelta: 0.04,
   };

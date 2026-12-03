@@ -19,7 +19,6 @@ import Animated, {
 import { LocationIcon, NavigationIcon } from '../ui/Icon/icons';
 import { MapRegion } from '../../types/address.types';
 import { fontFamily, radius } from '../../design';
-import { FAISALABAD_DEFAULT_REGION } from '../../config/serviceArea.config';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 export interface AddressPickerMapRef {
@@ -27,18 +26,21 @@ export interface AddressPickerMapRef {
   getMapRef: () => null;
 }
 
+export interface RegionChangeMeta {
+  isGesture?: boolean | undefined;
+}
+
 export interface AddressPickerMapProps {
-  initialRegion?: MapRegion | undefined;
-  onRegionChange?: ((region: MapRegion) => void) | undefined;
-  onRegionChangeComplete: (region: MapRegion) => void;
+  /** Where the map opens. Required: the picker never invents a starting point. */
+  initialRegion: MapRegion;
+  onRegionChange?: ((region: MapRegion, meta: RegionChangeMeta) => void) | undefined;
+  onRegionChangeComplete: (region: MapRegion, meta: RegionChangeMeta) => void;
   /** Native only (blue "you are here" dot); accepted for prop parity. */
   showsUserLocation?: boolean | undefined;
 }
 
-const DEFAULT_REGION: MapRegion = FAISALABAD_DEFAULT_REGION;
-
 export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMapProps>(
-  ({ initialRegion = DEFAULT_REGION, onRegionChangeComplete }, ref) => {
+  ({ initialRegion, onRegionChangeComplete }, ref) => {
     const { colors } = useAppTheme();
     const styles = useThemedStyles(createStyles);
     const [currentCoords, setCurrentCoords] = useState<{ lat: number; lng: number }>({
@@ -75,7 +77,7 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
           longitude: newLng,
           latitudeDelta: 0.008,
           longitudeDelta: 0.008,
-        });
+        }, { isGesture: true });
       },
       [currentCoords, onRegionChangeComplete, pinTranslateY]
     );
@@ -188,7 +190,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     bottom: 0,
     left: '70%',
     width: 28,
-    backgroundColor: palette.sky200,
+    backgroundColor: palette.sky100,
     opacity: 0.6,
   },
   webNoticeBadge: {

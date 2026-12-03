@@ -3,7 +3,8 @@ import Constants from 'expo-constants';
 import { PlacePrediction, PlaceDetails } from '../../types/address.types';
 import { resolveAddress } from './addressResolver';
 import { generateUUID } from '../../utils/uuid';
-import { FAISALABAD_CENTER } from '../../config/serviceArea.config';
+import { useLocationStore } from '../../store/location.store';
+import { pickSearchBiasPoint, localizeGeocodeQuery } from '../../utils/initialMapLocation';
 import { proxyAutocomplete, proxyPlaceDetails } from './geoProxy';
 import { providerHealth, classifyGoogleFailure, type GeoProvider } from './providerHealth';
 import { parsePlaceComponents, dedupePredictions } from '../../utils/placeParse';
@@ -68,7 +69,29 @@ function noteFailure(provider: GeoProvider, httpStatus: number, apiStatus?: unkn
   }
 }
 
-async function directNewAutocomplete(q: string, key: string, sessionToken?: string, signal?: AbortSignal): Promise<PlacePrediction[] | null> {
+type BiasPoint = { lat: number; lng: number } | null;
+
+/** The customer's own city (selected address, else resolved from GPS), or null. */
+export function customerCity(): string | null {
+  const s = useLocationStore.getState();
+  if (s.locationMode === 'address' && s.selectedAddress?.city) return s.selectedAddress.city;
+  return s.currentCity || null;
+}
+
+/** The customer's own position for ranking, or null (no bias). Never a fixed city centre. */
+function searchBiasPoint(): BiasPoint {
+  const s = useLocationStore.getState();
+  return pickSearchBiasPoint({
+    locationMode: s.locationMode,
+    selectedAddress: s.selectedAddress,
+    liveLocation: s.liveLocation,
+    currentLocation: s.currentLocation,
+  });
+}
+
+const BIAS_RADIUS_M = 35000;
+
+async function directNewAutocomplete(q: string, key: string, sessionToken?: string, signal?: AbortSignal, near: BiasPoint = null): Promise<PlacePrediction[] | null> {
   if (!providerHealth.isAvailable('places_new')) return null;
   try {
     const res = await fetchWithTimeout(
@@ -82,9 +105,9 @@ async function directNewAutocomplete(q: string, key: string, sessionToken?: stri
           ...(sessionToken ? { sessionToken } : {}),
           includedRegionCodes: ['PK'],
           languageCode: 'en',
-          locationBias: {
-            circle: { center: { latitude: FAISALABAD_CENTER.lat, longitude: FAISALABAD_CENTER.lng }, radius: 35000.0 },
-          },
+          ...(near
+            ? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: BIAS_RADIUS_M } } }
+            : {}),
         }),
       },
       signal
@@ -115,12 +138,13 @@ async function directNewAutocomplete(q: string, key: string, sessionToken?: stri
   }
 }
 
-async function directLegacyAutocomplete(q: string, key: string, sessionToken?: string, signal?: AbortSignal): Promise<PlacePrediction[] | null> {
+async function directLegacyAutocomplete(q: string, key: string, sessionToken?: string, signal?: AbortSignal, near: BiasPoint = null): Promise<PlacePrediction[] | null> {
   if (!providerHealth.isAvailable('places_legacy')) return null;
   try {
     const url =
       `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(q)}` +
-      `&components=country:pk&location=${FAISALABAD_CENTER.lat},${FAISALABAD_CENTER.lng}&radius=35000&strictbounds=false` +
+      `&components=country:pk` +
+      (near ? `&location=${near.lat},${near.lng}&radius=${BIAS_RADIUS_M}&strictbounds=false` : '') +
       `&language=en&sessiontoken=${sessionToken || generatePlacesSessionToken()}&key=${key}`;
     const res = await fetchWithTimeout(url, {}, signal);
     const json = await res.json().catch(() => null);
@@ -153,7 +177,7 @@ async function directLegacyAutocomplete(q: string, key: string, sessionToken?: s
  */
 async function nativeAutocomplete(q: string, signal?: AbortSignal): Promise<PlacePrediction[]> {
   try {
-    const localizedQuery = q.toLowerCase().includes('faisalabad') ? q : `${q}, Faisalabad, Pakistan`;
+    const localizedQuery = localizeGeocodeQuery(q, customerCity());
     let geo = await Location.geocodeAsync(localizedQuery);
     if (!geo || geo.length === 0) geo = await Location.geocodeAsync(q);
     if (signal?.aborted) throw abortError();
@@ -196,7 +220,8 @@ export async function autocompletePlaces(
   if (q.length < 2) return [];
   const stop = startTimer();
 
-  const viaProxy = await proxyAutocomplete(q, sessionToken, signal);
+  const near = searchBiasPoint();
+  const viaProxy = await proxyAutocomplete(q, sessionToken, signal, near);
   if (signal?.aborted) throw abortError();
   if (viaProxy) {
     trackLocationEvent('search', { provider: 'proxy', ms: stop(), results: viaProxy.length });
@@ -208,13 +233,13 @@ export async function autocompletePlaces(
 
   const key = clientKey();
   if (key) {
-    const viaNew = await directNewAutocomplete(q, key, sessionToken, signal);
+    const viaNew = await directNewAutocomplete(q, key, sessionToken, signal, near);
     if (signal?.aborted) throw abortError();
     if (viaNew) {
       trackLocationEvent('search', { provider: 'places_new', ms: stop(), results: viaNew.length });
       return dedupePredictions(viaNew, MAX_RESULTS);
     }
-    const viaLegacy = await directLegacyAutocomplete(q, key, sessionToken, signal);
+    const viaLegacy = await directLegacyAutocomplete(q, key, sessionToken, signal, near);
     if (signal?.aborted) throw abortError();
     if (viaLegacy) {
       trackLocationEvent('search', { provider: 'places_legacy', ms: stop(), results: viaLegacy.length });

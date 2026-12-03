@@ -32,6 +32,13 @@ export const createBookingStatusMap = ({ colors, palette }: AppTheme): Record<Bo
     icon: CheckCircleIcon,
     label: 'Confirmed',
   },
+  EXPIRED: {
+    color: palette.amber500,
+    bg: palette.amber50,
+    text: palette.amber800,
+    icon: ClockIcon,
+    label: 'No response',
+  },
   REJECTED: {
     color: palette.red500,
     bg: palette.red50,

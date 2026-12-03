@@ -60,6 +60,8 @@ export function useCurrentLocation(): UseCurrentLocationReturn {
         canAskAgain: true,
         servicesEnabled: false,
         precision: 'unknown',
+        // Placeholder for the caller only; never applied to the store.
+        seq: 0,
       };
     }
   }, [applyPermissionState]);

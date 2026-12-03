@@ -1,10 +1,14 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, Pressable, Keyboard } from 'react-native';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, Pressable, Keyboard, ActivityIndicator } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeftIcon, InfoIcon } from '../../../src/components/ui/Icon/icons';
+import { ArrowLeftIcon } from '../../../src/components/ui/Icon/icons';
 
-import { AddressPickerMap, AddressPickerMapRef } from '../../../src/components/address/AddressPickerMap';
+import {
+  AddressPickerMap,
+  AddressPickerMapRef,
+  type RegionChangeMeta,
+} from '../../../src/components/address/AddressPickerMap';
 import { MapErrorBoundary } from '../../../src/components/address/MapErrorBoundary';
 import { RouteErrorBoundary } from '../../../src/components/feedback/RouteErrorBoundary';
 
@@ -26,28 +30,36 @@ import { pinShiftMeters, distanceM } from '../../../src/utils/locationConfidence
 import {
   deriveLocationSource,
   detailsFromAddress,
+  PIN_ADJUST_THRESHOLD_M,
   type AddressDetailsInput,
   type PinOrigin,
 } from '../../../src/utils/addressDetails';
 import { toBookingAddress } from '../../../src/utils/activeAddress';
-import { formatDistance } from '../../../src/utils/locationUtils';
+import {
+  AREA_DELTA,
+  CLOSE_DELTA,
+  isUsableMapPoint,
+  resolveInitialMapLocation,
+  type InitialLocationSource,
+} from '../../../src/utils/initialMapLocation';
 import { trackLocationEvent } from '../../../src/services/location/locationTelemetry';
 
 import { Address, PlacePrediction, MapRegion } from '../../../src/types/address.types';
 import type { VerifiedLocation } from '../../../src/types/location.types';
 import { radius, shadows, fontFamily } from '../../../src/design';
-import {
-  validateServiceArea,
-  SERVICE_UNAVAILABLE_MESSAGE,
-  FAISALABAD_DEFAULT_REGION,
-} from '../../../src/config/serviceArea.config';
+import { validateServiceArea, SERVICE_UNAVAILABLE_MESSAGE } from '../../../src/config/serviceArea.config';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../../src/theme/useAppTheme';
 import { ThemedStatusBar } from '../../../src/theme/ThemedStatusBar';
 import { showAlert } from '../../../src/components/feedback/AppAlert';
 
-const DEFAULT_REGION: MapRegion = FAISALABAD_DEFAULT_REGION;
-/** Above this, the pin is far enough from the live GPS fix to tell the customer. */
-const PIN_SHIFT_HINT_M = 50;
+/** How long the screen waits for saved addresses before opening on the next-best point. */
+const SAVED_ADDRESSES_WAIT_MS = 4000;
+/** Camera events within this window after a programmatic move are not the customer's doing. */
+const PROGRAMMATIC_GRACE_MS = 1500;
+/** Collapsed sheet height before it is measured (handle + address + Save). */
+const ESTIMATED_SHEET_HEIGHT = 170;
+/** The map runs this far under the sheet's rounded top corners. */
+const SHEET_OVERLAP = 20;
 
 interface PinOriginState {
   origin: PinOrigin;
@@ -58,18 +70,31 @@ interface PinOriginState {
   placeId: string | null;
 }
 
+type StartState =
+  | { status: 'resolving' }
+  | { status: 'none' }
+  | { status: 'ready'; region: MapRegion; source: InitialLocationSource | 'search'; strong: boolean };
+
+const regionAt = (lat: number, lng: number, delta: number): MapRegion => ({
+  latitude: lat,
+  longitude: lng,
+  latitudeDelta: delta,
+  longitudeDelta: delta,
+});
+
 /**
- * Screen 2 — Add / Edit Address Map Picker (`addresses/add.tsx`)
+ * Add / Edit Address — map picker.
  *
- * - Fixed centre pin with the map moving underneath; the map never waits for GPS.
- * - GPS only MOVES the map: a precise fix pre-places the pin, a low-confidence fix just centres the
- *   map with an "approximate" banner. The customer always confirms the pin (audit doc 05 §4).
- * - Structured Pakistan-style details + directions are saved with the address and reach the worker.
+ * - Opens on the customer's REAL location (see utils/initialMapLocation): the address being edited,
+ *   an unsaved draft, their saved address, this session's GPS, or the last position on this phone.
+ *   It never opens on an invented point; with no location at all it asks for location / search.
+ * - Fixed centre pin with the map moving underneath: the pin, the address shown and the saved
+ *   coordinates are always the same point.
+ * - Minimal form: the address of the pin, one "House no. & street" field, a label, Save.
  * - Unsaved pin + details survive an app kill (restored for 30 minutes).
- * - Session token billing management for Places Autocomplete; latest-request-wins everywhere.
  */
 export default function AddEditAddressScreen() {
-  const { colors, palette } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -77,23 +102,25 @@ export default function AddEditAddressScreen() {
     mode?: string;
     addressId?: string;
     returnToBooking?: string;
+    /** 'current': opened from "Use my current location" — start on the live GPS fix. */
+    start?: string;
   }>();
 
   const isEditMode = params.mode === 'edit';
   const editingAddressId = params.addressId;
+  const startAtCurrent = params.start === 'current';
 
-  // Stores & Hooks
-  const { addresses, addAddress, updateAddress, deleteAddress, isAdding, isUpdating } =
-    useAddresses();
   const {
-    fetchLocation,
-    acquireLocation,
-    verifiedLocation,
-    isFetching: isFetchingGPS,
-    error: gpsError,
-  } = useCurrentLocation();
-  // LIVE GPS only: the persisted "current_location" is hydrated from a previous session and can be
-  // days old - it must never seed the pin as if it were where the customer is now.
+    addresses,
+    isLoading: isAddressesLoading,
+    addAddress,
+    updateAddress,
+    deleteAddress,
+    isAdding,
+    isUpdating,
+  } = useAddresses();
+  const { fetchLocation, acquireLocation, verifiedLocation, isFetching: isFetchingGPS, error: gpsError } =
+    useCurrentLocation();
   const liveLocation = useLocationStore((s) => s.liveLocation);
   const permissionStatus = useLocationStore((s) => s.permissionStatus);
   const selectedAddress = useLocationStore((s) => s.selectedAddress);
@@ -103,22 +130,27 @@ export default function AddEditAddressScreen() {
   const setAddressDraft = useLocationStore((s) => s.setAddressDraft);
   const setBookingAddress = useBookingDraftStore((s) => s.setAddress);
 
-  // Unsaved draft from a previous (killed) session — read once.
+  // Unsaved draft from an interrupted session — read once.
   const [restoredDraft] = useState(() => {
-    if (isEditMode) return null;
+    if (isEditMode || startAtCurrent) return null;
     const d = useLocationStore.getState().addressDraft;
     return d && Date.now() - d.at < ADDRESS_DRAFT_MAX_AGE_MS ? d : null;
   });
 
-  // Map & Location state
-  const mapRef = useRef<AddressPickerMapRef | null>(null);
-  const [currentRegion, setCurrentRegion] = useState<MapRegion>(DEFAULT_REGION);
-  /** Banner over the map (approximate centre / restored draft). Cleared when the user moves the map. */
-  const [mapBanner, setMapBanner] = useState<string | null>(
-    restoredDraft ? 'Restored your unsaved pin and details.' : null
-  );
+  const existingAddress: Address | undefined = isEditMode
+    ? addresses.find((a) => a.id === editingAddressId)
+    : undefined;
 
-  // Reverse Geocoding hook (500ms debounced)
+  const mapRef = useRef<AddressPickerMapRef | null>(null);
+  const [start, setStart] = useState<StartState>({ status: 'resolving' });
+  const startRef = useRef<StartState>(start);
+  startRef.current = start;
+  const [mapBanner, setMapBanner] = useState<string | null>(
+    restoredDraft ? 'Restored your unsaved pin.' : null
+  );
+  const [sheetHeight, setSheetHeight] = useState<number>(ESTIMATED_SHEET_HEIGHT + Math.max(insets.bottom, 12));
+  const [collapseKey, setCollapseKey] = useState(0);
+
   const {
     result: geocodeResult,
     isLoading: isGeocoding,
@@ -128,7 +160,6 @@ export default function AddEditAddressScreen() {
     setResult: setGeocodeResult,
   } = useReverseGeocode({ debounceMs: 500 });
 
-  // Autocomplete search hook (350ms debounced + session tokens)
   const {
     query,
     setQuery,
@@ -141,12 +172,7 @@ export default function AddEditAddressScreen() {
     reset: resetSearch,
   } = usePlacesAutocomplete(350);
 
-  // Existing address lookup for edit mode
-  const existingAddress: Address | undefined = isEditMode
-    ? addresses.find((a) => a.id === editingAddressId)
-    : undefined;
-
-  // Track if user has manually interacted with the map or search before auto-GPS arrives
+  /** True once the customer moved the map / searched / pressed "my location" themselves. */
   const userInteractedRef = useRef<boolean>(Boolean(restoredDraft));
   const selectGateRef = useRef(createRequestGate());
   const isSubmittingRef = useRef(false);
@@ -155,59 +181,85 @@ export default function AddEditAddressScreen() {
     ...(restoredDraft?.details ? { details: restoredDraft.details } : {}),
     ...(restoredDraft?.label ? { label: restoredDraft.label } : {}),
   });
-
   const setPinOrigin = useCallback((next: PinOriginState) => {
     pinOriginRef.current = next;
   }, []);
 
-  // Programmatic camera moves (initial centering, GPS, search pick) also fire region events;
-  // they must not count as the user having picked a spot.
+  // Programmatic camera moves (opening, GPS, search pick) also fire region events; they are not the
+  // customer picking a spot. Covers the map's own first region event as well.
   const programmaticUntilRef = useRef<number>(0);
-  const animateTo = useCallback((region: MapRegion, duration: number) => {
-    programmaticUntilRef.current = Date.now() + duration + 1500;
-    mapRef.current?.animateToRegion(region, duration);
+  const markProgrammatic = useCallback((durationMs: number) => {
+    programmaticUntilRef.current = Date.now() + durationMs + PROGRAMMATIC_GRACE_MS;
   }, []);
-  const isUserGesture = useCallback(() => Date.now() > programmaticUntilRef.current, []);
-  const markUserInteraction = useCallback(() => {
-    if (isUserGesture()) userInteractedRef.current = true;
-  }, [isUserGesture]);
-
-  /** A low-confidence fix: show the right part of the city, never pre-place the pin as "you". */
-  const centreOnApproximate = useCallback(
-    (loc: VerifiedLocation) => {
-      const coords = { lat: loc.lat, lng: loc.lng };
-      if (!validateServiceArea(coords).isServiceable) return;
-      const delta = loc.accuracy > 500 ? 0.03 : 0.012;
-      const region: MapRegion = { latitude: coords.lat, longitude: coords.lng, latitudeDelta: delta, longitudeDelta: delta };
-      setCurrentRegion(region);
-      animateTo(region, 450);
-      setPinOrigin({ origin: 'map', point: null, accuracy: null, placeId: null });
-      setMapBanner(`Approximate location (±${formatDistance(loc.accuracy) || `${Math.round(loc.accuracy)} m`}). Move the map so the pin sits on your door.`);
-    },
-    [animateTo, setPinOrigin]
+  const isUserGesture = useCallback(
+    (meta?: RegionChangeMeta) =>
+      meta?.isGesture === true || (meta?.isGesture === undefined && Date.now() > programmaticUntilRef.current),
+    []
   );
 
-  // Initial region setup (run once, as soon as the data it needs is available)
-  const hasInitializedRef = useRef(false);
+  /** Open the map on `region` (or move it there if it is already open). */
+  const showRegion = useCallback(
+    (region: MapRegion, source: InitialLocationSource | 'search', strong: boolean, duration = 400) => {
+      if (startRef.current.status === 'ready') {
+        markProgrammatic(duration);
+        mapRef.current?.animateToRegion(region, duration);
+        setStart({ status: 'ready', region, source, strong: strong || startRef.current.strong });
+      } else {
+        // First mount: the map's initial region IS this point; its own first events are not gestures.
+        markProgrammatic(1000);
+        setStart({ status: 'ready', region, source, strong });
+      }
+      setLastPickedCoords({ lat: region.latitude, lng: region.longitude });
+    },
+    [markProgrammatic, setLastPickedCoords]
+  );
+
+  // ── 1. Decide where the map opens ──
+  const [waitedForAddresses, setWaitedForAddresses] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaitedForAddresses(true), SAVED_ADDRESSES_WAIT_MS);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
-    if (hasInitializedRef.current) return;
+    if (start.status !== 'resolving') return;
 
     if (isEditMode) {
-      // Saved addresses may still be loading (cold start / deep link): wait for them instead of
-      // initialising once with an empty state and never again.
-      if (!existingAddress) return;
-      hasInitializedRef.current = true;
-      const editRegion: MapRegion = {
-        latitude: existingAddress.lat,
-        longitude: existingAddress.lng,
-        latitudeDelta: 0.006,
-        longitudeDelta: 0.006,
-      };
-      setCurrentRegion(editRegion);
-      animateTo(editRegion, 300);
-      setLastPickedCoords({ lat: existingAddress.lat, lng: existingAddress.lng });
-      setPinOrigin({ origin: 'saved', point: { lat: existingAddress.lat, lng: existingAddress.lng }, accuracy: null, placeId: existingAddress.place_id ?? null });
+      if (!existingAddress) {
+        // Wait for the saved addresses; if the address is gone, say so instead of opening anywhere.
+        if (!isAddressesLoading) {
+          setStart({ status: 'none' });
+          showAlert('Address not found', 'This address may have been deleted.', [
+            { text: 'OK', onPress: () => (router.canGoBack() ? router.back() : router.replace('/profile/addresses')) },
+          ]);
+        }
+        return;
+      }
+    } else if (!restoredDraft && !(startAtCurrent && liveLocation) && isAddressesLoading && !waitedForAddresses) {
+      return; // the customer's saved location is about to arrive
+    }
+
+    const initial = resolveInitialMapLocation<Address>({
+      editing: existingAddress ?? null,
+      draft: restoredDraft,
+      savedAddresses: isEditMode ? [] : addresses,
+      activeAddressId: selectedAddress?.id ?? null,
+      liveGps: liveLocation,
+      lastKnown: useLocationStore.getState().currentLocation,
+      preferLiveGps: startAtCurrent,
+    });
+    trackLocationEvent('address_map_start', { source: initial?.source ?? 'none', edit: isEditMode });
+
+    if (!initial) {
+      setStart({ status: 'none' });
+      return;
+    }
+
+    showRegion(regionAt(initial.lat, initial.lng, initial.delta), initial.source, initial.strong, 0);
+
+    if (initial.source === 'editing' && existingAddress) {
+      setPinOrigin({ origin: 'saved', point: { lat: initial.lat, lng: initial.lng }, accuracy: null, placeId: existingAddress.place_id ?? null });
+      // The saved text describes this exact point: no geocoding needed to show it.
       setGeocodeResult({
         formatted_address: existingAddress.geocoded_address || existingAddress.address_line,
         address_line: existingAddress.geocoded_address || existingAddress.address_line,
@@ -219,38 +271,37 @@ export default function AddEditAddressScreen() {
       });
       return;
     }
-
-    hasInitializedRef.current = true;
-
-    // 1. A pin the customer placed before the app was killed wins over everything.
-    if (restoredDraft && validateServiceArea(restoredDraft).isServiceable) {
-      const r: MapRegion = { latitude: restoredDraft.lat, longitude: restoredDraft.lng, latitudeDelta: 0.005, longitudeDelta: 0.005 };
-      setCurrentRegion(r);
-      animateTo(r, 300);
-      setLastPickedCoords({ lat: restoredDraft.lat, lng: restoredDraft.lng });
-      triggerGeocode(restoredDraft.lat, restoredDraft.lng);
-      return;
+    if (initial.source === 'gps') {
+      setPinOrigin({ origin: 'gps', point: { lat: initial.lat, lng: initial.lng }, accuracy: null, placeId: null });
+    } else if (initial.source === 'saved') {
+      setPinOrigin({ origin: 'saved', point: { lat: initial.lat, lng: initial.lng }, accuracy: null, placeId: null });
+    } else {
+      setPinOrigin({ origin: 'map', point: null, accuracy: null, placeId: null });
     }
-
-    // 2. A GPS fix from THIS session. Otherwise the service-area overview WITHOUT resolving an
-    // address for it (the default centre is not the customer's location); a fresh fix follows.
-    if (liveLocation && validateServiceArea(liveLocation).isServiceable) {
-      const initialRegion: MapRegion = {
-        latitude: liveLocation.lat,
-        longitude: liveLocation.lng,
-        latitudeDelta: 0.006,
-        longitudeDelta: 0.006,
-      };
-      setCurrentRegion(initialRegion);
-      animateTo(initialRegion, 300);
-      setLastPickedCoords({ lat: liveLocation.lat, lng: liveLocation.lng });
-      setPinOrigin({ origin: 'gps', point: liveLocation, accuracy: null, placeId: null });
-      triggerGeocode(liveLocation.lat, liveLocation.lng);
+    if (initial.source === 'last_known') {
+      setMapBanner('Showing your last known location. Move the map so the pin is on your door.');
     }
-  }, [existingAddress, isEditMode, liveLocation, restoredDraft, animateTo, setGeocodeResult, setLastPickedCoords, setPinOrigin, triggerGeocode]);
+    fetchImmediately(initial.lat, initial.lng);
+  }, [
+    start.status,
+    isEditMode,
+    startAtCurrent,
+    existingAddress,
+    isAddressesLoading,
+    waitedForAddresses,
+    restoredDraft,
+    addresses,
+    selectedAddress?.id,
+    liveLocation,
+    router,
+    showRegion,
+    setPinOrigin,
+    setGeocodeResult,
+    fetchImmediately,
+  ]);
 
-  // Adding: silently refresh to a verified GPS fix (never prompts; skipped if permission/GPS is off
-  // or the user has already started picking a spot). A low-confidence fix only centres the map.
+  // ── 2. A fresh GPS fix (silent: never prompts). It only moves the map when the opening point was
+  // weak (old phone position / nothing) and the customer has not started picking a spot. ──
   useEffect(() => {
     if (isEditMode) return;
     let cancelled = false;
@@ -258,13 +309,6 @@ export default function AddEditAddressScreen() {
       try {
         const state = await locationService.checkLocationState();
         if (cancelled || !state.granted || !state.servicesEnabled) return;
-        if (!liveLocation && !userInteractedRef.current) {
-          // Instant, battery-free centring while the fresh fix converges.
-          const hint = await locationService.getMapCentreHint();
-          if (!cancelled && hint && !userInteractedRef.current && !useLocationStore.getState().liveLocation) {
-            centreOnApproximate(hint);
-          }
-        }
         const res = await locationService.acquireFreshGPSPosition({ mayShowUserSettingsDialog: false });
         if (cancelled) return;
         trackLocationEvent('location_acquire', {
@@ -272,29 +316,22 @@ export default function AddEditAddressScreen() {
           accuracy_m: res.success ? res.location.accuracy : res.error.accuracy ?? null,
           precision: res.success ? res.precision ?? 'unknown' : state.precision,
         });
+        const s = startRef.current;
+        const mayMove = s.status === 'none' || (s.status === 'ready' && !s.strong && !userInteractedRef.current);
         if (!res.success) {
-          if (res.error.approximateLocation && !userInteractedRef.current) centreOnApproximate(res.error.approximateLocation);
+          const approx = res.error.approximateLocation;
+          if (approx && mayMove && isUsableMapPoint(approx)) applyApproximate(approx);
           return;
         }
         const coords = { lat: res.location.lat, lng: res.location.lng };
         useLocationStore.getState().setLiveLocation(coords);
-        if (userInteractedRef.current) return;
-        if (!validateServiceArea(coords).isServiceable) return;
-        const region: MapRegion = {
-          latitude: coords.lat,
-          longitude: coords.lng,
-          latitudeDelta: 0.005,
-          longitudeDelta: 0.005,
-        };
-        setCurrentRegion(region);
-        animateTo(region, 400);
-        setLastPickedCoords(coords);
+        if (!mayMove || !isUsableMapPoint(coords)) return;
+        showRegion(regionAt(coords.lat, coords.lng, CLOSE_DELTA), 'gps', true);
         setPinOrigin({ origin: 'gps', point: coords, accuracy: res.location.accuracy, placeId: null });
         setMapBanner(null);
         fetchImmediately(coords.lat, coords.lng);
       } catch (err: any) {
-        // Auto-centring is a convenience: a failure here must never take the screen down. The customer
-        // can still search or tap "Use my location". Reported, not swallowed.
+        // A convenience: a failure must never take the screen down. Reported, not swallowed.
         if (cancelled) return;
         console.warn('[AddAddress] automatic location failed:', err?.message ?? err);
         trackLocationEvent('location_auto_failed', { reason: String(err?.code ?? err?.message ?? 'unknown').slice(0, 80) });
@@ -306,14 +343,23 @@ export default function AddEditAddressScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEditMode]);
 
-  // Clean up transient picked coordinates on unmount (the persisted draft is handled separately)
   useEffect(() => {
     return () => {
       setLastPickedCoords(null);
     };
   }, [setLastPickedCoords]);
 
-  /** Persist the unsaved pin + details so an app kill never loses them. */
+  /** A low-confidence fix: show the right area, never pre-place the pin as "you are here". */
+  const applyApproximate = useCallback(
+    (loc: VerifiedLocation) => {
+      showRegion(regionAt(loc.lat, loc.lng, loc.accuracy > 500 ? 0.03 : AREA_DELTA), 'last_known', false, 450);
+      setPinOrigin({ origin: 'map', point: null, accuracy: null, placeId: null });
+      setMapBanner('Approximate location. Move the map so the pin is on your door.');
+      fetchImmediately(loc.lat, loc.lng);
+    },
+    [fetchImmediately, setPinOrigin, showRegion]
+  );
+
   const persistDraft = useCallback(
     (lat: number, lng: number) => {
       if (isEditMode) return;
@@ -331,77 +377,63 @@ export default function AddEditAddressScreen() {
     [persistDraft]
   );
 
-  const handleRegionChange = useCallback(() => {
-    markUserInteraction();
-    Keyboard.dismiss();
-  }, [markUserInteraction]);
+  const handleRegionChange = useCallback(
+    (_region: MapRegion, meta: RegionChangeMeta) => {
+      if (!isUserGesture(meta)) return;
+      userInteractedRef.current = true;
+      Keyboard.dismiss();
+      setCollapseKey((k) => k + 1); // the sheet steps out of the way while the customer pans
+    },
+    [isUserGesture]
+  );
 
   const handleRegionChangeComplete = useCallback(
-    (region: MapRegion) => {
+    (region: MapRegion, meta: RegionChangeMeta) => {
       if (
         !region ||
-        typeof region.latitude !== 'number' ||
-        isNaN(region.latitude) ||
-        typeof region.longitude !== 'number' ||
-        isNaN(region.longitude) ||
+        !Number.isFinite(region.latitude) ||
+        !Number.isFinite(region.longitude) ||
         (Math.abs(region.latitude) < 0.0001 && Math.abs(region.longitude) < 0.0001)
       ) {
         return;
       }
-      if (isUserGesture()) setMapBanner(null);
-      markUserInteraction();
-      setCurrentRegion(region);
+      if (isUserGesture(meta)) {
+        userInteractedRef.current = true;
+        setMapBanner(null);
+      }
       setLastPickedCoords({ lat: region.latitude, lng: region.longitude });
       if (userInteractedRef.current) persistDraft(region.latitude, region.longitude);
+      // The address always describes the point under the pin.
       triggerGeocode(region.latitude, region.longitude);
     },
-    [isUserGesture, markUserInteraction, persistDraft, setLastPickedCoords, triggerGeocode]
+    [isUserGesture, persistDraft, setLastPickedCoords, triggerGeocode]
   );
 
   const handleBack = () => {
     Keyboard.dismiss();
-    // Explicit exit: the customer chose to leave, so do not resurrect this pin next time.
+    // Explicit exit: do not resurrect this pin next time.
     if (!isEditMode) setAddressDraft(null);
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/(tabs)');
-    }
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)');
   };
 
-  // Autocomplete prediction selected
   const handleSelectPrediction = async (prediction: PlacePrediction) => {
     userInteractedRef.current = true;
     Keyboard.dismiss();
     const ticket = selectGateRef.current.next();
     const details = await selectPlace(prediction);
-    // The user picked something else while this was resolving: drop this one silently
     if (!selectGateRef.current.isLatest(ticket)) return;
     if (!details) {
-      showAlert(
-        "Couldn't find this address",
-        'Please place the pin on the map instead.'
-      );
+      showAlert("Couldn't find this address", 'Please place the pin on the map instead.');
       resetSearch();
       return;
     }
-
-    const validation = validateServiceArea({ lat: details.lat, lng: details.lng });
-    if (!validation.isServiceable) {
+    if (!validateServiceArea({ lat: details.lat, lng: details.lng }).isServiceable) {
       showAlert('Outside service area', SERVICE_UNAVAILABLE_MESSAGE);
       resetSearch();
       return;
     }
-
-    const targetRegion: MapRegion = {
-      latitude: details.lat,
-      longitude: details.lng,
-      latitudeDelta: details.approximate ? 0.01 : 0.005,
-      longitudeDelta: details.approximate ? 0.01 : 0.005,
-    };
-    setCurrentRegion(targetRegion);
-    animateTo(targetRegion, 400);
-    setLastPickedCoords({ lat: details.lat, lng: details.lng });
+    showRegion(regionAt(details.lat, details.lng, details.approximate ? 0.01 : CLOSE_DELTA), 'search', true);
     persistDraft(details.lat, details.lng);
     setPinOrigin({
       origin: details.approximate ? 'map' : 'search',
@@ -409,7 +441,7 @@ export default function AddEditAddressScreen() {
       accuracy: null,
       placeId: details.source === 'google' ? details.place_id : null,
     });
-    setMapBanner(details.approximate ? 'Approximate match for your search. Move the map so the pin sits on your door.' : null);
+    setMapBanner(details.approximate ? 'Approximate match. Move the map so the pin is on your door.' : null);
     setGeocodeResult({
       formatted_address: details.formatted_address,
       address_line: details.formatted_address,
@@ -425,31 +457,20 @@ export default function AddEditAddressScreen() {
     resetSearch();
   };
 
-  // GPS Recenter Button
+  /** "Use my current location" (floating button or the no-location screen). */
   const handleGPSLocationFound = (coords: { lat: number; lng: number }) => {
-    userInteractedRef.current = true; // explicit user action: auto-GPS must not move the pin again
-    const validation = validateServiceArea(coords);
-    if (!validation.isServiceable) {
+    userInteractedRef.current = true; // explicit action: automatic GPS must not move the pin again
+    if (!validateServiceArea(coords).isServiceable) {
       showAlert('Outside service area', SERVICE_UNAVAILABLE_MESSAGE);
       return;
     }
-
-    const gpsRegion: MapRegion = {
-      latitude: coords.lat,
-      longitude: coords.lng,
-      latitudeDelta: 0.005,
-      longitudeDelta: 0.005,
-    };
-    setCurrentRegion(gpsRegion);
-    animateTo(gpsRegion, 500);
-    setLastPickedCoords(coords);
+    showRegion(regionAt(coords.lat, coords.lng, CLOSE_DELTA), 'gps', true, 500);
     persistDraft(coords.lat, coords.lng);
     setPinOrigin({ origin: 'gps', point: coords, accuracy: accuracyOfFix(coords), placeId: null });
     setMapBanner(null);
     fetchImmediately(coords.lat, coords.lng);
   };
 
-  /** Accuracy of the verified fix behind `coords` (only when it is that exact fix). */
   function accuracyOfFix(coords: { lat: number; lng: number }): number | null {
     if (!verifiedLocation) return null;
     return distanceM(verifiedLocation, coords) < 1 ? verifiedLocation.accuracy : null;
@@ -457,60 +478,53 @@ export default function AddEditAddressScreen() {
 
   const handleApproximateFromButton = (loc: VerifiedLocation) => {
     userInteractedRef.current = true;
-    centreOnApproximate(loc);
+    applyApproximate(loc);
   };
 
-  // "Pin is 240 m from your current location"
-  const pinHint = useMemo(() => {
-    if (!geocodeResult) return null;
-    const shift = pinShiftMeters(geocodeResult, liveLocation);
-    if (shift === null || shift < PIN_SHIFT_HINT_M) return null;
-    return `Pin is ${formatDistance(shift)} from your current location`;
-  }, [geocodeResult, liveLocation]);
-
-  // Save / Update Address Handler — resolves true ONLY when the backend confirmed the save.
+  // Save / Update — resolves true ONLY when the backend confirmed the save.
   const handleSaveAddress = async (payload: AddressConfirmPayload): Promise<boolean> => {
-    const validation = validateServiceArea({ lat: payload.lat, lng: payload.lng });
-    if (!validation.isServiceable) {
+    if (!validateServiceArea({ lat: payload.lat, lng: payload.lng }).isServiceable) {
       showAlert('Outside service area', SERVICE_UNAVAILABLE_MESSAGE);
       return false;
     }
-
-    // Double-tap guard: isSaving only flips after the next render, so two quick taps could
-    // otherwise POST the same address twice.
+    // Double-tap guard (isSaving only flips after the next render).
     if (isSubmittingRef.current) return false;
     isSubmittingRef.current = true;
 
-    // Provenance of the confirmed point (stored for quality analysis; never shown as precision).
     const origin = pinOriginRef.current;
     const movedFromOrigin = origin.point ? distanceM(origin.point, payload) : null;
+    // Editing without moving the pin keeps the saved point and its provenance exactly as they were.
+    const keepSavedPoint =
+      isEditMode && origin.origin === 'saved' && movedFromOrigin !== null && movedFromOrigin <= PIN_ADJUST_THRESHOLD_M;
     const locationSource = deriveLocationSource(origin.origin, movedFromOrigin);
     const shiftFromGps = pinShiftMeters(payload, liveLocation);
-    const meta = {
-      location_source: locationSource,
-      ...(origin.origin === 'gps' && origin.accuracy !== null && locationSource === 'gps_confirmed'
-        ? { gps_accuracy_m: origin.accuracy }
-        : {}),
-      ...(shiftFromGps !== null ? { pin_shift_m: shiftFromGps } : {}),
-      ...(origin.placeId && locationSource === 'search' ? { place_id: origin.placeId } : {}),
-      ...(payload.geocoded_address ? { geocoded_address: payload.geocoded_address } : {}),
-    };
-    const fields = {
-      label: payload.label,
-      custom_label: payload.custom_label,
-      address_line: payload.address_line,
-      city: payload.city,
-      country: payload.country,
-      lat: payload.lat,
-      lng: payload.lng,
-      ...payload.details,
-      ...meta,
-    };
+    const point = keepSavedPoint
+      ? {}
+      : {
+          lat: payload.lat,
+          lng: payload.lng,
+          location_source: locationSource,
+          ...(origin.origin === 'gps' && origin.accuracy !== null && locationSource === 'gps_confirmed'
+            ? { gps_accuracy_m: origin.accuracy }
+            : {}),
+          ...(shiftFromGps !== null ? { pin_shift_m: shiftFromGps } : {}),
+          ...(origin.placeId && locationSource === 'search' ? { place_id: origin.placeId } : {}),
+          ...(payload.geocoded_address ? { geocoded_address: payload.geocoded_address } : {}),
+          ...(payload.city ? { city: payload.city } : {}),
+          ...(payload.country ? { country: payload.country } : {}),
+        };
 
     try {
       let savedAddressObj: Address;
 
       if (isEditMode && editingAddressId) {
+        const fields = {
+          label: payload.label,
+          custom_label: payload.custom_label,
+          address_line: payload.address_line,
+          ...payload.details,
+          ...point,
+        };
         const updated = await updateAddress({ id: editingAddressId, payload: fields });
         savedAddressObj = updated ?? {
           ...(existingAddress as Address),
@@ -518,35 +532,37 @@ export default function AddEditAddressScreen() {
           id: editingAddressId,
           is_default: existingAddress?.is_default ?? false,
         };
-
-        // If the edited address is the currently selected address, update it immediately in store
         if (selectedAddress?.id === editingAddressId) {
           setSelectedAddress(savedAddressObj);
           setCurrentCity(savedAddressObj.city || payload.city);
         }
-
-        // The booking draft holds its own COPY of the address: refresh it, otherwise a booking
-        // would still be submitted with the pre-edit coordinates/text.
+        // The booking draft holds its own COPY of the address: refresh it.
         if (useBookingDraftStore.getState().addressId === editingAddressId) {
           setBookingAddress(toBookingAddress(savedAddressObj));
         }
       } else {
-        // The server decides the default (first address); the id is the server's — never a
-        // locally invented one that a booking would later fail on (audit LOC-007).
-        savedAddressObj = await addAddress({ ...fields, is_default: addresses.length === 0 });
-
-        // Sync with booking draft store if returning to booking funnel
+        savedAddressObj = await addAddress({
+          label: payload.label,
+          custom_label: payload.custom_label,
+          address_line: payload.address_line,
+          city: payload.city,
+          country: payload.country,
+          lat: payload.lat,
+          lng: payload.lng,
+          ...payload.details,
+          ...point,
+          // The server makes the first address the default; the id is always the server's.
+          is_default: addresses.length === 0,
+        });
         if (params.returnToBooking === 'true') {
           setBookingAddress(toBookingAddress(savedAddressObj));
         }
-
-        // Set the newly created address as the active address immediately across the app
         setSelectedAddress(savedAddressObj);
         setCurrentCity(savedAddressObj.city || payload.city);
       }
 
       trackLocationEvent('address_saved', {
-        source: locationSource,
+        source: keepSavedPoint ? 'unchanged' : locationSource,
         accuracy_m: origin.accuracy,
         pin_shift_m: shiftFromGps,
         has_details: Object.keys(payload.details).length > 0,
@@ -556,25 +572,21 @@ export default function AddEditAddressScreen() {
       setLastPickedCoords(null);
       setAddressDraft(null);
 
-      // Smooth exit back to address list or booking
       setTimeout(() => {
-        if (router.canGoBack()) {
-          router.back();
-        } else {
-          router.replace(params.returnToBooking === 'true' ? '/(tabs)' : '/profile/addresses');
-        }
+        if (router.canGoBack()) router.back();
+        else router.replace(params.returnToBooking === 'true' ? '/(tabs)' : '/profile/addresses');
       }, 450);
       return true;
     } catch (err: any) {
       trackLocationEvent('address_save_failed', {
         reason: err?.isNetworkError ? 'network' : err?.isTimeout ? 'timeout' : String(err?.status ?? 'unknown'),
       });
-      // The pin and every typed field stay exactly as they are (and in the persisted draft).
+      // The pin and the typed field stay exactly as they are (and in the persisted draft).
       showAlert(
         'Address not saved',
         err?.isNetworkError || err?.isTimeout
-          ? "You're offline or the connection is slow. We've kept your pin and details. Tap Save again once you're back online."
-          : err?.message || "Couldn't save the address. We've kept your pin and details, so you can try again."
+          ? "You're offline or the connection is slow. Your pin is kept. Tap Save again once you're back online."
+          : err?.message || "Couldn't save the address. Your pin is kept, so you can try again."
       );
       return false;
     } finally {
@@ -585,14 +597,10 @@ export default function AddEditAddressScreen() {
   const handleDeleteAddress = async () => {
     if (!editingAddressId) return;
     try {
-      // useAddresses clears the active selection / booking draft for a deleted address.
       await deleteAddress(editingAddressId);
       setLastPickedCoords(null);
-      if (router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace('/profile/addresses');
-      }
+      if (router.canGoBack()) router.back();
+      else router.replace('/profile/addresses');
     } catch (_err) {
       showAlert("Couldn't delete address", 'Please try again.');
     }
@@ -604,52 +612,78 @@ export default function AddEditAddressScreen() {
       ? detailsFromAddress(existingAddress)
       : undefined
     : restoredDraft?.details;
+  const searchOpen = predictions.length > 0 || query.trim().length >= 2;
+  const mapBottom = Math.max(sheetHeight - SHEET_OVERLAP, 0);
 
   return (
     <View style={styles.container}>
       <ThemedStatusBar />
 
-      {/* Full-Screen Map View with Fixed Center Pin */}
-      <MapErrorBoundary>
-        <AddressPickerMap
-          ref={mapRef}
-          initialRegion={currentRegion}
-          onRegionChange={handleRegionChange}
-          onRegionChangeComplete={handleRegionChangeComplete}
-          showsUserLocation={permissionStatus === 'granted'}
-        />
-      </MapErrorBoundary>
+      {/* Map (only once we know a real point) */}
+      {start.status === 'ready' ? (
+        <View style={[styles.mapArea, { bottom: mapBottom }]}>
+          <MapErrorBoundary>
+            <AddressPickerMap
+              ref={mapRef}
+              initialRegion={start.region}
+              onRegionChange={handleRegionChange}
+              onRegionChangeComplete={handleRegionChangeComplete}
+              showsUserLocation={permissionStatus === 'granted'}
+            />
+          </MapErrorBoundary>
+        </View>
+      ) : start.status === 'resolving' ? (
+        <View style={styles.placeholder} accessibilityLiveRegion="polite">
+          <ActivityIndicator size="small" color={colors.neutralInkSecondary} />
+          <Text style={styles.placeholderText} maxFontSizeMultiplier={1.3}>
+            Finding your location…
+          </Text>
+        </View>
+      ) : (
+        <View style={[styles.placeholder, styles.noLocation, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}>
+          <Text style={styles.noLocationTitle} maxFontSizeMultiplier={1.3}>
+            Where should the professional come?
+          </Text>
+          <Text style={styles.noLocationText} maxFontSizeMultiplier={1.3}>
+            Use your current location, or search for your area or street above.
+          </Text>
+          <View style={styles.noLocationAction}>
+            <UseMyLocationButton
+              variant="primary"
+              onLocationFound={handleGPSLocationFound}
+              onApproximateLocation={handleApproximateFromButton}
+              acquireLocation={acquireLocation}
+              fetchLocation={fetchLocation}
+              isFetching={isFetchingGPS}
+              error={gpsError}
+            />
+          </View>
+        </View>
+      )}
 
-      {/* Top Floating Overlay (Back button + Search Input + Autocomplete Results) */}
+      {/* Top: back + search */}
       <SafeAreaView edges={['top']} style={styles.topSafeArea} pointerEvents="box-none">
         <View style={styles.topBarRow} pointerEvents="box-none">
-          {/* Back Button */}
           <Pressable
             onPress={handleBack}
-            style={({ pressed }) => [
-              styles.backButton,
-              pressed && styles.backButtonPressed,
-            ]}
+            style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <ArrowLeftIcon size={20} color={colors.iconPrimary} strokeWidth={2.4} />
+            <ArrowLeftIcon size={20} color={colors.neutralInk} strokeWidth={2.4} />
           </Pressable>
-
-          {/* Floating Search Input */}
           <View style={styles.searchWrap}>
             <AddressSearchInput
               value={query}
               onChangeText={setQuery}
               onClear={resetSearch}
               isLoading={isSearching}
-              placeholder="Search area, street, or landmark in Faisalabad..."
+              placeholder="Search for your area or street"
             />
           </View>
         </View>
 
-        {/* Autocomplete & Recent Searches Dropdown */}
-        {(predictions.length > 0 || query.trim().length >= 2) && (
+        {searchOpen && (
           <View style={styles.searchResultsContainer}>
             <AddressSearchResultsList
               predictions={predictions}
@@ -663,10 +697,8 @@ export default function AddEditAddressScreen() {
           </View>
         )}
 
-        {/* Approximate centre / restored draft notice (map stays fully interactive) */}
-        {Boolean(mapBanner) && predictions.length === 0 && query.trim().length < 2 && (
+        {Boolean(mapBanner) && !searchOpen && start.status === 'ready' && (
           <View style={styles.mapBanner} pointerEvents="none" accessibilityLiveRegion="polite">
-            <InfoIcon size={14} color={palette.warningDark} strokeWidth={2.4} />
             <Text style={styles.mapBannerText} maxFontSizeMultiplier={1.3}>
               {mapBanner}
             </Text>
@@ -674,109 +706,140 @@ export default function AddEditAddressScreen() {
         )}
       </SafeAreaView>
 
-      {/* Floating GPS Recenter Button (Above collapsed bottom sheet) */}
-      <View
-        style={[
-          styles.floatingGPSContainer,
-          { bottom: Math.max(insets.bottom, 16) + 190 },
-        ]}
-      >
-        <UseMyLocationButton
-          onLocationFound={handleGPSLocationFound}
-          onApproximateLocation={handleApproximateFromButton}
-          acquireLocation={acquireLocation}
-          fetchLocation={fetchLocation}
-          isFetching={isFetchingGPS}
-          error={gpsError}
-        />
-      </View>
+      {start.status === 'ready' && (
+        <>
+          <View style={[styles.floatingGPSContainer, { bottom: sheetHeight + 12 }]}>
+            <UseMyLocationButton
+              onLocationFound={handleGPSLocationFound}
+              onApproximateLocation={handleApproximateFromButton}
+              acquireLocation={acquireLocation}
+              fetchLocation={fetchLocation}
+              isFetching={isFetchingGPS}
+              error={gpsError}
+            />
+          </View>
 
-      {/* Bottom Confirmation Sheet */}
-      <AddressConfirmSheet
-        reverseGeocodeResult={geocodeResult}
-        isGeocoding={isGeocoding || isFetchingGPS}
-        geocodingError={geocodeError}
-        savedAddresses={addresses}
-        currentAddressId={editingAddressId}
-        isEditMode={isEditMode}
-        initialLabel={existingAddress?.label || restoredDraft?.label || 'Home'}
-        initialCustomLabel={existingAddress?.custom_label || ''}
-        initialNotes={existingAddress?.instructions || existingAddress?.notes || ''}
-        initialDetails={initialDetails}
-        pinHint={pinHint}
-        onDetailsChange={handleDetailsChange}
-        isSaving={isSaving}
-        onSaveAddress={handleSaveAddress}
-        onDeleteAddress={isEditMode ? handleDeleteAddress : undefined}
-      />
+          <AddressConfirmSheet
+            reverseGeocodeResult={geocodeResult}
+            isGeocoding={isGeocoding || isFetchingGPS}
+            geocodingError={geocodeError}
+            savedAddresses={addresses}
+            currentAddressId={editingAddressId}
+            isEditMode={isEditMode}
+            initialLabel={existingAddress?.label || restoredDraft?.label || 'Home'}
+            initialDetails={initialDetails}
+            onDetailsChange={handleDetailsChange}
+            isSaving={isSaving}
+            onSaveAddress={handleSaveAddress}
+            onDeleteAddress={isEditMode ? handleDeleteAddress : undefined}
+            collapseKey={collapseKey}
+            onCollapsedHeightChange={setSheetHeight}
+          />
+        </>
+      )}
     </View>
   );
 }
 
-const createStyles = ({ palette }: AppTheme) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: palette.zenWhite,
-  },
-  topSafeArea: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 30,
-    paddingHorizontal: 16,
-    paddingTop: 8,
-  },
-  topBarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.circle,
-    backgroundColor: palette.white,
-    borderWidth: 1,
-    borderColor: palette.gray200,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.md,
-  },
-  backButtonPressed: {
-    backgroundColor: palette.gray50,
-    transform: [{ scale: 0.96 }],
-  },
-  searchWrap: {
-    flex: 1,
-  },
-  searchResultsContainer: {
-    marginTop: 4,
-    paddingHorizontal: 2,
-  },
-  mapBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radius.md,
-    backgroundColor: palette.warningLight,
-    borderWidth: 1,
-    borderColor: palette.warning,
-    ...shadows.md,
-  },
-  mapBannerText: {
-    flex: 1,
-    fontFamily: fontFamily.jakarta.medium,
-    fontSize: 12,
-    lineHeight: 16,
-    color: palette.warningDark,
-  },
-  floatingGPSContainer: {
-    position: 'absolute',
-    right: 16,
-    zIndex: 25,
-  },
-});
+const createStyles = ({ colors }: AppTheme) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.neutralBg,
+    },
+    mapArea: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+    },
+    placeholder: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 10,
+      backgroundColor: colors.neutralFill,
+    },
+    placeholderText: {
+      fontFamily: fontFamily.jakarta.medium,
+      fontSize: 14,
+      color: colors.neutralInkSecondary,
+    },
+    noLocation: {
+      justifyContent: 'flex-end',
+      alignItems: 'stretch',
+      paddingHorizontal: 24,
+      backgroundColor: colors.neutralBg,
+      gap: 0,
+    },
+    noLocationTitle: {
+      fontFamily: fontFamily.jakarta.bold,
+      fontSize: 22,
+      lineHeight: 28,
+      color: colors.neutralInk,
+    },
+    noLocationText: {
+      marginTop: 8,
+      fontFamily: fontFamily.jakarta.regular,
+      fontSize: 15,
+      lineHeight: 21,
+      color: colors.neutralInkSecondary,
+    },
+    noLocationAction: {
+      marginTop: 24,
+    },
+    topSafeArea: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      zIndex: 30,
+      paddingHorizontal: 16,
+      paddingTop: 8,
+    },
+    topBarRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    backButton: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.circle,
+      backgroundColor: colors.neutralBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      ...shadows.sm,
+    },
+    backButtonPressed: {
+      backgroundColor: colors.neutralFillPressed,
+    },
+    searchWrap: {
+      flex: 1,
+    },
+    searchResultsContainer: {
+      marginTop: 6,
+      paddingHorizontal: 2,
+    },
+    mapBanner: {
+      alignSelf: 'center',
+      marginTop: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: radius.pill,
+      backgroundColor: colors.neutralInk,
+      maxWidth: '100%',
+    },
+    mapBannerText: {
+      fontFamily: fontFamily.jakarta.medium,
+      fontSize: 13,
+      lineHeight: 17,
+      color: colors.neutralOnInk,
+      textAlign: 'center',
+    },
+    floatingGPSContainer: {
+      position: 'absolute',
+      right: 16,
+      zIndex: 25,
+    },
+  });

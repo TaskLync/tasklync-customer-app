@@ -26,6 +26,12 @@ export interface LocationPermissionState {
   servicesEnabled: boolean;
   /** precise / approximate (Android "Approximate", iOS "Precise: off") / unknown */
   precision: LocationPrecision;
+  /**
+   * Order of this reading among all permission readings of the session (higher = newer). OS reads
+   * resolve out of order — a read started before the permission dialog can land after the grant —
+   * so the store applies a reading only if nothing newer was applied (see isNewerPermissionReading).
+   */
+  seq: number;
 }
 
 export interface GeocodedAddressResult {
@@ -53,6 +59,10 @@ const activeFreshPositionPromises = new Map<string, Promise<FreshLocationResult>
 let activeLegacyPositionPromise: Promise<Coordinates | null> | null = null;
 // Concurrent permission reads (several hooks mounting / foregrounding at once) share one OS call.
 let activeStateCheck: Promise<LocationPermissionState> | null = null;
+// Monotonic order of permission readings: a read takes its number when it STARTS (what the OS held
+// then), a permission dialog when it CLOSES (what the customer just decided).
+let permissionReadSeq = 0;
+const nextPermissionSeq = () => ++permissionReadSeq;
 
 const DEFAULT_TARGET_ACCURACY_METERS = LOCATION_THRESHOLDS.pin.targetAccuracyM; // 20 m
 const DEFAULT_MAX_ACCEPTABLE_ACCURACY_METERS = LOCATION_THRESHOLDS.pin.maxAccuracyM; // 35 m
@@ -80,13 +90,16 @@ export const locationService = {
   checkLocationState(): Promise<LocationPermissionState> {
     // Referenced explicitly (not `this`): hooks hand this method out unbound.
     if (activeStateCheck) return activeStateCheck;
-    activeStateCheck = locationService.readLocationState().finally(() => {
-      activeStateCheck = null;
+    const check: Promise<LocationPermissionState> = locationService.readLocationState().finally(() => {
+      // Only clear our own entry: a permission dialog may already have retired this read.
+      if (activeStateCheck === check) activeStateCheck = null;
     });
-    return activeStateCheck;
+    activeStateCheck = check;
+    return check;
   },
 
   async readLocationState(): Promise<LocationPermissionState> {
+    const seq = nextPermissionSeq();
     try {
       const [servicesEnabled, permission] = await Promise.all([
         Location.hasServicesEnabledAsync().catch(() => false),
@@ -106,6 +119,7 @@ export const locationService = {
         canAskAgain: permission.canAskAgain,
         servicesEnabled,
         precision: classifyPermissionPrecision(permission),
+        seq,
       };
     } catch {
       return {
@@ -114,6 +128,7 @@ export const locationService = {
         canAskAgain: true,
         servicesEnabled: false,
         precision: 'unknown',
+        seq,
       };
     }
   },
@@ -126,6 +141,10 @@ export const locationService = {
     try {
       const servicesEnabled = await Location.hasServicesEnabledAsync().catch(() => false);
       const permission = await Location.requestForegroundPermissionsAsync();
+      // The customer's answer outranks every read that started before it, and a read already in
+      // flight must not be handed to later callers (it may still say "not granted").
+      const seq = nextPermissionSeq();
+      activeStateCheck = null;
 
       return {
         status: permission.status,
@@ -133,6 +152,7 @@ export const locationService = {
         canAskAgain: permission.canAskAgain,
         servicesEnabled,
         precision: classifyPermissionPrecision(permission),
+        seq,
       };
     } catch {
       // A failed dialog call is not a denial: report what the OS actually holds.

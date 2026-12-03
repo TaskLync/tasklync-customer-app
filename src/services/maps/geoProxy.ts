@@ -110,8 +110,17 @@ export async function proxyReverseGeocode(lat: number, lng: number, signal?: Abo
   return call<ProxyResolved>('/resolve', { lat, lng }, signal);
 }
 
-export async function proxyAutocomplete(q: string, session?: string, signal?: AbortSignal): Promise<ProxyPrediction[] | null> {
-  const data = await call<{ predictions: ProxyPrediction[] }>('/autocomplete', { q, ...(session ? { session } : {}) }, signal);
+export async function proxyAutocomplete(
+  q: string,
+  session?: string,
+  signal?: AbortSignal,
+  near?: { lat: number; lng: number } | null
+): Promise<ProxyPrediction[] | null> {
+  const data = await call<{ predictions: ProxyPrediction[] }>(
+    '/autocomplete',
+    { q, ...(session ? { session } : {}), ...(near ? { lat: near.lat, lng: near.lng } : {}) },
+    signal
+  );
   return data && Array.isArray(data.predictions) ? data.predictions : null;
 }
 

@@ -4,15 +4,14 @@ import { WorkerNearby } from '../../types/worker.types';
 import { Coordinates } from '../../types/location.types';
 import { WorkerMarkerBadge } from './WorkerMarkerBadge';
 import { typography } from '../../design/typography';
-import { FAISALABAD_CENTER, validateServiceArea } from '../../config/serviceArea.config';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
 interface MapCanvasProps {
   mapRef: RefObject<any>;
   /** Verified live GPS fix (blue "you are here" dot). Null when no fresh fix exists. */
   userLocation: Coordinates | null;
-  /** Where nearby workers are being searched (live GPS or the selected saved address). */
-  searchCenter?: Coordinates | null;
+  /** Where nearby workers are being searched. Required: never a city-centre substitute. */
+  searchCenter: Coordinates;
   workers: WorkerNearby[];
   selectedId: string | null;
   onSelectWorker: (worker: WorkerNearby) => void;
@@ -22,18 +21,15 @@ interface MapCanvasProps {
 }
 
 export const MapCanvas: FC<MapCanvasProps> = memo(({
-  userLocation,
+  searchCenter,
   workers,
   selectedId,
   onSelectWorker,
 }) => {
   const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
-  const isUserLocationServiceable = Boolean(
-    userLocation && validateServiceArea(userLocation).isServiceable
-  );
-  const centerLat = isUserLocationServiceable && userLocation ? userLocation.lat : FAISALABAD_CENTER.lat;
-  const centerLng = isUserLocationServiceable && userLocation ? userLocation.lng : FAISALABAD_CENTER.lng;
+  const centerLat = searchCenter.lat;
+  const centerLng = searchCenter.lng;
 
   return (
     <View style={styles.container}>
@@ -185,7 +181,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     bottom: 0,
     left: '75%',
     width: 24,
-    backgroundColor: palette.sky200,
+    backgroundColor: palette.sky100,
     opacity: 0.6,
   },
   radiusCircleWeb: {

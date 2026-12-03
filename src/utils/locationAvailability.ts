@@ -43,5 +43,26 @@ export function deriveLocationAvailability(i: LocationAvailabilityInput): Locati
   return 'locating';
 }
 
+/**
+ * Permission reads resolve out of order. A reading may be applied only if it is not older than the
+ * last applied one; readings without an order (legacy callers) are always applied.
+ */
+export function isNewerPermissionReading(lastAppliedSeq: number, seq: number | undefined): boolean {
+  return typeof seq !== 'number' || seq >= lastAppliedSeq;
+}
+
+/**
+ * Access is usable (granted, GPS on, no failure recorded) but there is no position and nothing is
+ * acquiring one — e.g. a run that started before the customer tapped "Allow" ended empty-handed.
+ * Location-dependent UI then starts acquisition itself instead of waiting forever.
+ */
+export function shouldStartLocating(availability: LocationAvailability, isLocating: boolean): boolean {
+  return availability === 'locating' && !isLocating;
+}
+
+/** States that show guidance; worth re-reading the OS before trusting them (they may be stale). */
+export const isLocationGuidance = (a: LocationAvailability): boolean =>
+  a === 'permission-needed' || a === 'permission-blocked' || a === 'services-off';
+
 /** States where the UI should show a placeholder/skeleton rather than guidance. */
 export const isLocationPending = (a: LocationAvailability): boolean => a === 'checking' || a === 'locating';

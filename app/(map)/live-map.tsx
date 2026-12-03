@@ -5,8 +5,8 @@ import { LocationIcon } from '../../src/components/ui/Icon/icons';
 import {
   validateServiceArea,
   SERVICE_UNAVAILABLE_MESSAGE,
-  FAISALABAD_CENTER,
 } from '../../src/config/serviceArea.config';
+import { LocationRequiredState } from '../../src/components/location/LocationRequiredState';
 import { useLocation } from '../../src/hooks/useLocation';
 import { useLocationAvailability } from '../../src/hooks/useLocationAvailability';
 import { useLocationStore } from '../../src/store/location.store';
@@ -117,21 +117,19 @@ export default function LiveMapScreen() {
     [onRegionChangeComplete, activeLocation]
   );
 
-  // Automatically synchronize map camera whenever active location changes (e.g. address selected)
+  // Follow the customer's position (e.g. a saved address picked from the top bar). Always their REAL
+  // point, also outside the service area — the map never jumps to a city centre they are not in.
   const prevActiveLocationRef = useRef<Coordinates | null>(null);
   useEffect(() => {
     if (activeLocation) {
       const prev = prevActiveLocationRef.current;
       if (!prev || prev.lat !== activeLocation.lat || prev.lng !== activeLocation.lng) {
         prevActiveLocationRef.current = activeLocation;
-        if (validateServiceArea(activeLocation).isServiceable) {
-          recenter(activeLocation);
-        } else {
-          recenter(FAISALABAD_CENTER);
-        }
+        recenter(activeLocation);
       }
     }
   }, [activeLocation, recenter]);
+  const isOutsideServiceArea = Boolean(activeLocation && !validateServiceArea(activeLocation).isServiceable);
 
   const [isRecentering, setIsRecentering] = useState(false);
 
@@ -158,11 +156,10 @@ export default function LiveMapScreen() {
       const freshCoords = await refreshLocation();
       if (freshCoords) {
         const validation = validateServiceArea(freshCoords);
+        // Their real position either way; outside the area they are told, not moved.
+        recenter(freshCoords, undefined, 'street');
         if (!validation.isServiceable) {
           showAlert('Outside service area', SERVICE_UNAVAILABLE_MESSAGE);
-          recenter(FAISALABAD_CENTER);
-        } else {
-          recenter(freshCoords, undefined, 'street');
         }
       } else {
         showAlert(
@@ -188,6 +185,21 @@ export default function LiveMapScreen() {
     recenter,
   ]);
 
+  // Location is required: without it the screen asks for it (allow / settings / GPS / address)
+  // instead of showing a map of a place the customer is not in.
+  if (!activeLocation) {
+    return (
+      <View style={styles.screenContainer}>
+        <ThemedStatusBar />
+        <LocationRequiredState
+          title="See professionals near you"
+          onEnterAddress={() => router.push('/profile/addresses/add' as any)}
+        />
+        <MapTopBar showSearchBar={false} />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screenContainer}>
       <ThemedStatusBar />
@@ -207,8 +219,14 @@ export default function LiveMapScreen() {
       {/* 2. Floating Top Header & Category Filter Chips */}
       <MapTopBar showSearchBar={true} />
 
+      {isOutsideServiceArea && (
+        <View style={styles.locationBanner} accessibilityLiveRegion="polite">
+          <Text style={styles.locationBannerText}>{SERVICE_UNAVAILABLE_MESSAGE}</Text>
+        </View>
+      )}
+
       {/* Floating Permission Warning Pill */}
-      {permissionChecked && (!isPermissionGranted || !isServicesEnabled) && (
+      {!isOutsideServiceArea && permissionChecked && (!isPermissionGranted || !isServicesEnabled) && (
         <Pressable
           style={styles.locationBanner}
           onPress={() => {

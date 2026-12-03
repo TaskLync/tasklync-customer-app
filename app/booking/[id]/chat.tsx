@@ -139,11 +139,12 @@ export default function BookingChatScreen() {
     contextMenuRef.current?.showMenu(content);
   }, []);
 
-  // Terminal / Archived State Check: COMPLETED, CANCELLED, DISPUTED
+  // Terminal / Archived State Check: COMPLETED, CANCELLED, DISPUTED, and EXPIRED / REJECTED (the professional
+  // did not take the job, so there is nobody to chat with until support assigns someone else)
   const isArchived = useMemo(() => {
     if (isRoomClosed) return true;
     const status = (booking?.status || '').toUpperCase();
-    return ['COMPLETED', 'CANCELLED', 'DISPUTED'].includes(status);
+    return ['COMPLETED', 'CANCELLED', 'DISPUTED', 'EXPIRED', 'REJECTED'].includes(status);
   }, [isRoomClosed, booking?.status]);
 
   const isCompany = useMemo(() => {

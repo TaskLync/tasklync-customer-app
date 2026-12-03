@@ -6,9 +6,10 @@ import { formatCategoryName } from '../utils/formatters';
 
 export type TabType = 'ACTIVE' | 'PAST' | 'CANCELLED';
 
-const ACTIVE_STATUSES: BookingStatus[] = ['PENDING', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED_BY_WORKER'];
+// EXPIRED / REJECTED stay open (support can assign another professional), so they are still "active".
+const ACTIVE_STATUSES: BookingStatus[] = ['PENDING', 'EXPIRED', 'REJECTED', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED_BY_WORKER'];
 const PAST_STATUSES: BookingStatus[] = ['COMPLETED', 'AUTO_COMPLETED', 'RESOLVED', 'REFUNDED'];
-const CANCELLED_STATUSES: BookingStatus[] = ['CANCELLED', 'REJECTED', 'DISPUTED'];
+const CANCELLED_STATUSES: BookingStatus[] = ['CANCELLED', 'DISPUTED'];
 
 // In-memory worker profile cache across list renders
 const workerProfileCache = new Map<string, { name: string; avatarUrl?: string | null | undefined }>();

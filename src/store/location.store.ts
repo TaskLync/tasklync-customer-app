@@ -3,6 +3,7 @@ import { createMMKV } from 'react-native-mmkv';
 import { Coordinates } from '../types/location.types';
 import { PlacePrediction, Address, ReverseGeocodeResult } from '../types/address.types';
 import type { AddressDetailsInput } from '../utils/addressDetails';
+import { isNewerPermissionReading } from '../utils/locationAvailability';
 
 const storage = createMMKV({ id: 'tasklync_location_storage' });
 const MAX_RECENT_SEARCHES = 5;
@@ -51,6 +52,8 @@ export interface PermissionReading {
   granted: boolean;
   canAskAgain: boolean;
   servicesEnabled: boolean;
+  /** Reading order from locationService (higher = newer). Omitted only by legacy callers. */
+  seq?: number;
 }
 
 export interface LocationStoreState {
@@ -68,8 +71,13 @@ export interface LocationStoreState {
   /** True once the OS permission was read during THIS app session. */
   permissionChecked: boolean;
 
-  /** The single place an OS permission/services read is written to the store. */
+  /**
+   * The single place an OS permission/services read is written to the store. A reading older than
+   * the last applied one is ignored, so a slow pre-dialog read can never undo the customer's "Allow".
+   */
   applyPermissionState: (state: PermissionReading) => void;
+  /** seq of the last applied permission reading (session only). */
+  permissionSeq: number;
 
   isServicesEnabled: boolean;
   setIsServicesEnabled: (enabled: boolean) => void;
@@ -148,7 +156,10 @@ export const useLocationStore = create<LocationStoreState>((set, get) => ({
 
   canAskAgain: true,
   permissionChecked: false,
+  permissionSeq: 0,
   applyPermissionState: (state) => {
+    if (!isNewerPermissionReading(get().permissionSeq, state.seq)) return;
+    if (typeof state.seq === 'number') set({ permissionSeq: state.seq });
     const status: 'granted' | 'denied' | 'undetermined' = state.granted
       ? 'granted'
       : state.status === 'denied'

@@ -339,9 +339,18 @@ describe('buildPriceSummaryRows (Rs. 1,500 booking)', () => {
     assert.strictEqual(rows.reduce((a, r) => a + r.amount, 0), 1425); // 1500 - 150 + 75
   });
 
-  test('surge shows as its own row only when the server subtotal exceeds the base', () => {
-    const rows = buildPriceSummaryRows({ originalAmount: 1950, baseAmount: 1500, platformFee: 97.5 });
+  test('surge shows as its own row only when switched on and the server subtotal exceeds the base', () => {
+    const rows = buildPriceSummaryRows(
+      { originalAmount: 1950, baseAmount: 1500, platformFee: 97.5 },
+      { demandSurgeEnabled: true }
+    );
     assert.deepStrictEqual(rows.map((r) => [r.key, r.amount]), [['base', 1500], ['surge', 450], ['platformFee', 97.5]]);
+  });
+
+  test('demand surge off (EXPO_PUBLIC_DEMAND_SURGE_ENABLED unset / false): one service-charge row that still adds up', () => {
+    const rows = buildPriceSummaryRows({ originalAmount: 1950, baseAmount: 1500, platformFee: 97.5 });
+    assert.ok(!rows.some((r) => r.key === 'surge'));
+    assert.deepStrictEqual(rows.map((r) => [r.key, r.amount]), [['original', 1950], ['platformFee', 97.5]]);
   });
 
   test('a zero discount adds no discount row', () => {

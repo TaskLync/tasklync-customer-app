@@ -138,6 +138,18 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         queryClient.invalidateQueries({ queryKey: ['notifications'] });
         queryClient.invalidateQueries({ queryKey: ['notifications', 'unread-count'] });
 
+        // A booking push means the booking changed on the server (expired, declined, reassigned, ...): refetch it
+        // so the screen shows the backend's status, never a stale local one.
+        const templateKey = String(data.template_key || data.templateKey || '');
+        const pushBookingId = data.bookingId || data.booking_id;
+        if (pushBookingId && templateKey.startsWith('booking_')) {
+          queryClient.invalidateQueries({ queryKey: ['booking-details', String(pushBookingId)] });
+          queryClient.invalidateQueries({ queryKey: ['booking', String(pushBookingId)] });
+          queryClient.invalidateQueries({ queryKey: ['bookings-list'] });
+          queryClient.invalidateQueries({ queryKey: ['bookings'] });
+          queryClient.invalidateQueries({ queryKey: ['active-booking'] });
+        }
+
         // Incoming chime for a chat push, only when it carries the message id: the same id dedups it against
         // the socket event if that chat is open. Id-less chat pushes keep the OS sound instead (chatPush.ts).
         if (chimeHandlesChatPush(data)) {

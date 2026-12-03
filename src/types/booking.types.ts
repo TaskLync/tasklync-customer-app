@@ -11,6 +11,8 @@ export type BookingStatus =
   | 'PENDING'
   | 'ACCEPTED'
   | 'REJECTED'
+  /** The professional did not respond in time. Kept open: support can assign someone else, or the customer cancels. */
+  | 'EXPIRED'
   | 'IN_PROGRESS'
   | 'COMPLETED_BY_WORKER'
   | 'COMPLETED'

@@ -5,6 +5,7 @@
  * selects values the server already returned.
  */
 import { isFeeFree, platformFeeLabel, taxLabel } from './feeDisplay';
+import { DEMAND_SURGE_ENABLED } from '../config/features.config';
 import type {
   AppliedDiscountView,
   BookingDiscountFields,
@@ -358,7 +359,9 @@ export function cancelDiscountNotice(
   hasDiscount: boolean
 ): { tone: 'warning' | 'info'; text: string } | null {
   if (!hasDiscount) return null;
-  if (status === 'PENDING') return { tone: 'info', text: 'Your promo code or offer will be returned.' };
+  if (status === 'PENDING' || status === 'EXPIRED' || status === 'REJECTED') {
+    return { tone: 'info', text: 'Your promo code or offer will be returned.' };
+  }
   if (status === 'ACCEPTED') {
     return { tone: 'warning', text: 'Cancelling now means your promo code or offer will not be returned.' };
   }
@@ -455,16 +458,22 @@ export interface PriceSummaryInput {
 
 /**
  * Rows of the checkout / booking-details bill. Every number is a server value; the only arithmetic is
- * the surge row (a difference of two server numbers) and it is shown only when positive.
+ * the surge row (a difference of two server numbers) and it is shown only when positive and demand surge
+ * is switched on (EXPO_PUBLIC_DEMAND_SURGE_ENABLED). While it is off the service charge is one line, so the
+ * rows still add up to the server's total.
  *   Original price / Surge / <Coupon SAVE10 · 10% OFF> / Platform fee   (total is rendered by the caller)
  */
-export function buildPriceSummaryRows(input: PriceSummaryInput): PriceSummaryRow[] {
+export function buildPriceSummaryRows(
+  input: PriceSummaryInput,
+  options: { demandSurgeEnabled?: boolean } = {},
+): PriceSummaryRow[] {
+  const surgeEnabled = options.demandSurgeEnabled ?? DEMAND_SURGE_ENABLED;
   const original = toNumber(input.originalAmount);
   const base = input.baseAmount == null ? null : toNumber(input.baseAmount);
   const rows: PriceSummaryRow[] = [];
   // 'Original price' only makes sense next to a discount; otherwise it is simply the service charge.
   const firstLabel = input.discount && toNumber(input.discount.amount) > 0 ? 'Original price' : 'Service charges';
-  if (base != null && base > 0 && original > base + 0.005) {
+  if (surgeEnabled && base != null && base > 0 && original > base + 0.005) {
     rows.push({ key: 'base', label: firstLabel, amount: base, kind: 'line' });
     rows.push({ key: 'surge', label: 'Surge / demand', amount: Math.round((original - base) * 100) / 100, kind: 'line' });
   } else {
