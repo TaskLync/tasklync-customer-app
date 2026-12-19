@@ -194,6 +194,7 @@ export const LocationSelectSheet = forwardRef<LocationSelectSheetRef, LocationSe
 
     // 3. Add New Address Navigation (Safe transition after sheet dismiss)
     const handleAddNewAddress = () => {
+      if (pendingNavigationRef.current) return; // Prevent double-tap duplicate pushes
       const navigate = () => {
         router.push({
           pathname: '/profile/addresses/add',
@@ -204,7 +205,7 @@ export const LocationSelectSheet = forwardRef<LocationSelectSheetRef, LocationSe
       pendingNavigationRef.current = navigate;
       handleClose();
 
-      // Android WindowManager safety fallback: in case onClose was already fired or sheet was already closed
+      // Android WindowManager safety fallback: wait until modal teardown animation completes
       if (navigationTimeoutRef.current) {
         clearTimeout(navigationTimeoutRef.current);
       }
@@ -212,9 +213,10 @@ export const LocationSelectSheet = forwardRef<LocationSelectSheetRef, LocationSe
         if (pendingNavigationRef.current) {
           const fn = pendingNavigationRef.current;
           pendingNavigationRef.current = null;
+          navigationTimeoutRef.current = null;
           fn();
         }
-      }, 400);
+      }, 450);
     };
 
     // 4. Manage Addresses Navigation (Safe transition after sheet dismiss)

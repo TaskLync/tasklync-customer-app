@@ -11,9 +11,12 @@ import {
   Text,
   StyleSheet,
   Platform,
+  Pressable,
   AccessibilityInfo,
   ActivityIndicator,
+  InteractionManager,
 } from 'react-native';
+import { createMMKV } from 'react-native-mmkv';
 import MapView, { PROVIDER_GOOGLE, PROVIDER_DEFAULT } from 'react-native-maps';
 import Constants from 'expo-constants';
 import Animated, {
@@ -30,6 +33,16 @@ import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppT
 import { fontFamily } from '../../design';
 import { trackLocationEvent } from '../../services/location/locationTelemetry';
 import { nativeMapAvailability } from '../../utils/mapsAvailability';
+import { createMapCrashGuard } from '../../utils/mapCrashGuard';
+
+const guardStorage = createMMKV({ id: 'tasklync_map_crash_guard' });
+const mapCrashGuard = createMapCrashGuard({
+  getString: (k) => guardStorage.getString(k),
+  set: (k, v) => guardStorage.set(k, v),
+  remove: (k) => {
+    guardStorage.remove(k);
+  },
+});
 
 export interface AddressPickerMapRef {
   animateToRegion: (region: MapRegion, duration?: number) => void;
@@ -107,6 +120,35 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
     const mapRef = useRef<MapView | null>(null);
     const isMapReadyRef = useRef<boolean>(false);
     const [isMapReady, setIsMapReady] = useState(false);
+    // Defer native MapView creation until after the navigation/Modal transition finishes.
+    // On Android Fabric, mounting a SurfaceView/GoogleMap mid-transition while a Modal is still
+    // dismissing can trigger a native WindowManager / SurfaceMountingManager crash.
+    const [canMountMap, setCanMountMap] = useState(false);
+    useEffect(() => {
+      let cancelled = false;
+      const task = InteractionManager.runAfterInteractions(() => {
+        if (!cancelled) setCanMountMap(true);
+      });
+      return () => {
+        cancelled = true;
+        task.cancel();
+      };
+    }, []);
+    // Crash-loop breaker (release builds only): if the previous attempt to open the native map never
+    // reached onMapReady, the process died inside the Maps SDK. Don't walk into the same crash again
+    // on every tap; record it and let the customer retry explicitly. Never swallows a JS error.
+    const [safeMode, setSafeMode] = useState<boolean>(() => {
+      if (__DEV__ || !MAP_AVAILABILITY.available) return false;
+      const res = mapCrashGuard.begin();
+      if (res.safeMode) {
+        trackLocationEvent('map_native_crash_suspected', { count: res.suspectedCrashes });
+      }
+      return res.safeMode;
+    });
+    const handleRetryMap = useCallback(() => {
+      mapCrashGuard.retry();
+      setSafeMode(false);
+    }, []);
     const [tilesFailed, setTilesFailed] = useState(false);
     const loadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -176,6 +218,7 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
 
     const handleMapReady = useCallback(() => {
       isMapReadyRef.current = true;
+      if (!__DEV__) mapCrashGuard.markReady();
       setIsMapReady(true);
       if (pendingAnimateRegionRef.current && mapRef.current) {
         const { region, duration } = pendingAnimateRegionRef.current;
@@ -334,6 +377,32 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
       transform: [{ translateY: tooltipTranslateY.value }],
     }));
 
+    if (safeMode) {
+      return (
+        <View style={[styles.container, styles.unavailable]} accessibilityLiveRegion="polite">
+          <View style={styles.unavailableIcon}>
+            <LocationOffIcon size={28} color={colors.iconSecondary} strokeWidth={2} />
+          </View>
+          <Text style={styles.unavailableTitle} maxFontSizeMultiplier={1.3}>
+            The map didn&apos;t start last time
+          </Text>
+          <Text style={styles.unavailableText} maxFontSizeMultiplier={1.3}>
+            You can still search for your area above or tap &quot;Use my location&quot; and save your address. Or try the map again.
+          </Text>
+          <Pressable
+            onPress={handleRetryMap}
+            style={({ pressed }) => [styles.retryBtn, pressed && { opacity: 0.85 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Try the map again"
+          >
+            <Text style={styles.retryBtnText} maxFontSizeMultiplier={1.3}>
+              Try map again
+            </Text>
+          </Pressable>
+        </View>
+      );
+    }
+
     if (!MAP_AVAILABILITY.available || !isValidRegion(initialRegion)) {
       // The screen stays fully usable: search and "Use my location" still set the address.
       return (
@@ -353,28 +422,35 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
 
     return (
       <View style={styles.container}>
-        {/* Native Map View */}
-        <MapView
-          ref={mapRef}
-          style={styles.map}
-          provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : PROVIDER_DEFAULT}
-          customMapStyle={isDark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
-          userInterfaceStyle={isDark ? 'dark' : 'light'}
-          initialRegion={initialRegion}
-          onMapReady={handleMapReady}
-          onMapLoaded={handleMapLoaded}
-          onRegionChange={handleRegionChange}
-          onRegionChangeComplete={handleRegionChangeComplete}
-          showsUserLocation={isMapReady && showsUserLocation}
-          showsMyLocationButton={false}
-          showsCompass={false}
-          showsBuildings={true}
-          showsIndoors={false}
-          toolbarEnabled={false}
-          rotateEnabled={false}
-          pitchEnabled={false}
-          loadingEnabled
-        />
+        {/* Native Map View — mounted after transition finishes to avoid Android Fabric surface races */}
+        {canMountMap ? (
+          <MapView
+            ref={mapRef}
+            style={StyleSheet.absoluteFill}
+            provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : PROVIDER_DEFAULT}
+            mapType="standard"
+            customMapStyle={isDark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
+            userInterfaceStyle={isDark ? 'dark' : 'light'}
+            initialRegion={initialRegion}
+            onMapReady={handleMapReady}
+            onMapLoaded={handleMapLoaded}
+            onRegionChange={handleRegionChange}
+            onRegionChangeComplete={handleRegionChangeComplete}
+            showsUserLocation={isMapReady && showsUserLocation}
+            showsMyLocationButton={false}
+            showsCompass={false}
+            showsBuildings={true}
+            showsIndoors={false}
+            toolbarEnabled={false}
+            rotateEnabled={false}
+            pitchEnabled={false}
+            loadingEnabled
+          />
+        ) : (
+          <View style={[StyleSheet.absoluteFill, styles.mapBootPlaceholder]}>
+            <ActivityIndicator size="small" color={colors.iconSecondary} />
+          </View>
+        )}
 
         {tilesFailed && (
           <View style={styles.tilesFailedOverlay} pointerEvents="none" accessibilityLiveRegion="polite">
@@ -505,12 +581,31 @@ const createStyles = ({ palette, colors }: AppTheme) => StyleSheet.create({
     color: colors.textSecondary,
     textAlign: 'center',
   },
+  retryBtn: {
+    marginTop: 16,
+    height: 44,
+    paddingHorizontal: 22,
+    borderRadius: 22,
+    backgroundColor: colors.buttonPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retryBtnText: {
+    fontFamily: fontFamily.jakarta.semiBold,
+    fontSize: 14,
+    color: colors.buttonPrimaryText,
+  },
   map: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
+  },
+  mapBootPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
   },
   centerPinContainer: {
     position: 'absolute',

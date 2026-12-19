@@ -17,6 +17,7 @@ export type LocationEventName =
   | 'address_save_failed' // { reason }
   | 'map_load_timeout' // { ms }
   | 'map_unavailable' // { reason } — e.g. this build has no Google Maps key (map not mounted)
+  | 'map_native_crash_suspected' // { count } — previous MapView mount died before onMapReady
   | 'location_auto_failed' // { reason } — the silent auto-GPS on Add Address threw
   | 'address_map_start'; // { source, edit } — where the Add / Edit Address map opened (source 'none' = nowhere known)
 
