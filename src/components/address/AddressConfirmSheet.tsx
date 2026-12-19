@@ -21,7 +21,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { AlertCircleIcon, CheckIcon } from '../ui/Icon/icons';
+import { AlertCircleIcon, CheckIcon, EditIcon } from '../ui/Icon/icons';
 import { Address, ReverseGeocodeResult } from '../../types/address.types';
 import { composeAddressLine, type AddressDetailsInput } from '../../utils/addressDetails';
 import { findNearbySavedAddress } from '../../utils/address';
@@ -54,6 +54,8 @@ export interface AddressConfirmSheetProps {
   collapseKey?: number | undefined;
   /** Height of the collapsed sheet (incl. safe area) so the screen can size the map above it. */
   onCollapsedHeightChange?: ((height: number) => void) | undefined;
+  /** Opens the dedicated location-search bottom sheet when tapping the selected address area. */
+  onOpenSearch?: (() => void) | undefined;
 }
 
 export interface AddressConfirmPayload {
@@ -87,16 +89,26 @@ export function joinStreetParts(d: Partial<AddressDetailsInput> | null | undefin
   return out.join(', ');
 }
 
-/** Primary line ("Street 4, Madina Town") + secondary line ("Faisalabad") for the selected point. */
+const PLUS_CODE_ONLY_RE = /^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}$/i;
+const PLUS_CODE_LEADING_RE = /^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}[\s,]+/i;
+
+function stripPlusCode(s: string | null | undefined): string {
+  const t = norm(s);
+  if (!t || PLUS_CODE_ONLY_RE.test(t)) return '';
+  return t.replace(PLUS_CODE_LEADING_RE, '').trim();
+}
+
+/** Primary line ("Jinnah Hall A UAF" / "Street 4, Madina Town") + secondary line ("Faisalabad") for the selected point. */
 function splitAddress(result: ReverseGeocodeResult): { primary: string; secondary: string } {
   if (result.source === 'coordinates') return { primary: 'Pinned location', secondary: `${result.lat.toFixed(5)}, ${result.lng.toFixed(5)}` };
-  const parts = norm(result.address_line || result.formatted_address)
+  const cleanedLine = stripPlusCode(result.address_line || result.formatted_address);
+  const parts = cleanedLine
     .split(',')
-    .map((p) => p.trim())
+    .map((p) => stripPlusCode(p))
     .filter(Boolean);
   if (parts.length === 0) return { primary: result.city || 'Pinned location', secondary: '' };
   if (parts.length === 1) return { primary: parts[0]!, secondary: result.city && result.city !== parts[0] ? result.city : '' };
-  const head = parts.length > 3 ? 2 : 1;
+  const head = result.source === 'search' ? 1 : parts.length > 3 ? 2 : 1;
   return { primary: parts.slice(0, head).join(', '), secondary: parts.slice(head).join(', ') };
 }
 
@@ -115,6 +127,7 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
   onDeleteAddress,
   collapseKey,
   onCollapsedHeightChange,
+  onOpenSearch,
 }) => {
   const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
@@ -151,6 +164,9 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
     const derived = splitAddress(reverseGeocodeResult).primary;
     const candidate = norm(derived).slice(0, ADDRESS_INPUT_MAX);
     if (!candidate || candidate === 'Pinned location') return;
+    // Never populate Street Name/Number with a bare city name (e.g. "Faisalabad").
+    const normalizedCity = norm(reverseGeocodeResult.city).toLowerCase();
+    if (normalizedCity && candidate.toLowerCase() === normalizedCity) return;
 
     const key = `${reverseGeocodeResult.lat.toFixed(5)}:${reverseGeocodeResult.lng.toFixed(5)}:${candidate}`;
 
@@ -224,6 +240,13 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [collapseKey]);
 
+  // JS-thread callback so the Gesture.Pan() worklet never captures `Keyboard` (`KeyboardImpl`),
+  // which throws `Error: [Worklets] Cannot copy value of type KeyboardImpl` on Reanimated 4 / Worklets 0.10.
+  const handlePanSettled = useCallback((to: 0 | 1) => {
+    setExpanded(to === 1);
+    if (to === 0) Keyboard.dismiss();
+  }, []);
+
   const pan = useMemo(
     () =>
       Gesture.Pan()
@@ -238,10 +261,9 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
         .onEnd((e) => {
           const to: 0 | 1 = e.velocityY < -400 ? 1 : e.velocityY > 400 ? 0 : progress.value > 0.5 ? 1 : 0;
           progress.value = withSpring(to, SPRING);
-          runOnJS(setExpanded)(to === 1);
-          if (to === 0) runOnJS(Keyboard.dismiss)();
+          runOnJS(handlePanSettled)(to);
         }),
-    [dragStart, extraHeight, progress]
+    [dragStart, extraHeight, handlePanSettled, progress]
   );
 
   const extraStyle = useAnimatedStyle(() => ({
@@ -375,16 +397,38 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
                     </Text>
                   </View>
                 ) : (
-                  <>
-                    <Text style={styles.primaryLine} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-                      {lines.primary}
-                    </Text>
-                    {lines.secondary ? (
-                      <Text style={styles.secondaryLine} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-                        {lines.secondary}
+                  <View style={styles.addressHeaderRow}>
+                    <Pressable
+                      onPress={onOpenSearch}
+                      disabled={!onOpenSearch}
+                      style={styles.addressCopyPress}
+                      accessibilityRole={onOpenSearch ? 'button' : 'text'}
+                      accessibilityLabel={onOpenSearch ? `${lines.primary}. Tap to search a different location` : lines.primary}
+                    >
+                      <Text style={styles.primaryLine} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                        {lines.primary}
                       </Text>
+                      {lines.secondary ? (
+                        <Text style={styles.secondaryLine} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                          {lines.secondary}
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                    {onOpenSearch ? (
+                      <Pressable
+                        onPress={onOpenSearch}
+                        hitSlop={8}
+                        style={({ pressed }) => [styles.changeBtn, pressed && { opacity: 0.75 }]}
+                        accessibilityRole="button"
+                        accessibilityLabel="Search or change location"
+                      >
+                        <EditIcon size={13} color={colors.primaryDark} strokeWidth={2.2} />
+                        <Text style={styles.changeBtnText} maxFontSizeMultiplier={1.2}>
+                          Change
+                        </Text>
+                      </Pressable>
                     ) : null}
-                  </>
+                  </View>
                 )}
                 {!isServiceable ? (
                   <Text style={styles.errorLine} numberOfLines={1} maxFontSizeMultiplier={1.3}>
@@ -565,6 +609,28 @@ const createStyles = ({ colors }: AppTheme) =>
       fontSize: 17,
       lineHeight: 22,
       color: colors.neutralInk,
+    },
+    addressHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    addressCopyPress: {
+      flex: 1,
+    },
+    changeBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: radius.pill,
+      backgroundColor: colors.neutralFill,
+    },
+    changeBtnText: {
+      fontFamily: fontFamily.jakarta.semiBold,
+      fontSize: 12,
+      color: colors.primaryDark,
     },
     secondaryLine: {
       flexShrink: 1,

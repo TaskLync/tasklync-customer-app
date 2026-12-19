@@ -17,6 +17,10 @@ if (-not $adb) {
   if (Test-Path $candidate) { $adb = $candidate }
 }
 if (-not $adb) {
+  $candidate = Get-ChildItem -Path "$env:LOCALAPPDATA\Microsoft\WinGet" -Filter 'adb.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+  if ($candidate) { $adb = $candidate }
+}
+if (-not $adb) {
   Write-Host "adb not found. Install platform-tools:  winget install Google.PlatformTools" -ForegroundColor Yellow
   exit 1
 }

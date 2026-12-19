@@ -228,11 +228,18 @@ async function resolveUncached(lat: number, lng: number, signal: AbortSignal): P
   // 1. Backend proxy
   const proxied = await proxyReverseGeocode(lat, lng, signal);
   if (signal.aborted) throw abortError();
-  if (proxied?.resolved && proxied.address_line) {
+  if (proxied?.resolved && (proxied.address_line || proxied.name)) {
+    const cleanLine = stripPlusCode(proxied.address_line || proxied.formatted_address);
+    const cleanName = stripPlusCode(proxied.name);
+    const resolvedLine =
+      cleanName && cleanLine && !cleanLine.toLowerCase().includes(cleanName.toLowerCase())
+        ? `${cleanName}, ${cleanLine}`
+        : cleanLine || cleanName;
+    const resolvedFormatted = stripPlusCode(proxied.formatted_address) || resolvedLine;
     trackLocationEvent('geocode', { provider: `proxy_${proxied.source ?? 'unknown'}`, ms: stop(), resolved: true, tier: proxied.tier });
     return {
-      formatted_address: proxied.formatted_address || proxied.address_line,
-      address_line: proxied.address_line,
+      formatted_address: resolvedFormatted,
+      address_line: resolvedLine,
       city: proxied.city || '',
       country: proxied.country || '',
       area: proxied.area || '',

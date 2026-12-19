@@ -13,8 +13,7 @@ import { MapErrorBoundary } from '../../../src/components/address/MapErrorBounda
 import { RouteErrorBoundary } from '../../../src/components/feedback/RouteErrorBoundary';
 
 export { RouteErrorBoundary as ErrorBoundary };
-import { AddressSearchInput } from '../../../src/components/address/AddressSearchInput';
-import { AddressSearchResultsList } from '../../../src/components/address/AddressSearchResultsList';
+import { LocationSearchBottomSheet } from '../../../src/components/address/LocationSearchBottomSheet';
 import { UseMyLocationButton } from '../../../src/components/address/UseMyLocationButton';
 import { AddressConfirmSheet, type AddressConfirmPayload } from '../../../src/components/address/AddressConfirmSheet';
 
@@ -74,6 +73,29 @@ type StartState =
   | { status: 'resolving' }
   | { status: 'none' }
   | { status: 'ready'; region: MapRegion; source: InitialLocationSource | 'search'; strong: boolean };
+
+const PLUS_CODE_ONLY_RE = /^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}$/i;
+const PLUS_CODE_LEADING_RE = /^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}[\s,]+/i;
+
+function stripLeadingPlusCode(text: string | null | undefined): string {
+  if (!text) return '';
+  const trimmed = text.trim();
+  if (PLUS_CODE_ONLY_RE.test(trimmed)) return '';
+  return trimmed.replace(PLUS_CODE_LEADING_RE, '').trim();
+}
+
+/** Preserve the selected Google Places name when `formatted_address` omits it or starts with a Plus Code. */
+function composeSelectedPlaceAddress(
+  primaryText: string | null | undefined,
+  formattedAddress: string | null | undefined
+): string {
+  const cleanName = stripLeadingPlusCode(primaryText);
+  const cleanFormatted = stripLeadingPlusCode(formattedAddress);
+  if (!cleanName) return cleanFormatted;
+  if (!cleanFormatted) return cleanName;
+  if (cleanFormatted.toLowerCase().includes(cleanName.toLowerCase())) return cleanFormatted;
+  return `${cleanName}, ${cleanFormatted}`;
+}
 
 const regionAt = (lat: number, lng: number, delta: number): MapRegion => ({
   latitude: lat,
@@ -151,7 +173,7 @@ export default function AddEditAddressScreen() {
   );
   const [sheetHeight, setSheetHeight] = useState<number>(ESTIMATED_SHEET_HEIGHT + Math.max(insets.bottom, 12));
   const [collapseKey, setCollapseKey] = useState(0);
-  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   const {
     result: geocodeResult,
@@ -385,7 +407,7 @@ export default function AddEditAddressScreen() {
       if (!isUserGesture(meta)) return;
       userInteractedRef.current = true;
       Keyboard.dismiss();
-      setIsSearchFocused(false);
+      setIsSearchOpen(false);
       setCollapseKey((k) => k + 1); // the sheet steps out of the way while the customer pans
     },
     [isUserGesture]
@@ -407,6 +429,15 @@ export default function AddEditAddressScreen() {
       }
       setLastPickedCoords({ lat: region.latitude, lng: region.longitude });
       if (userInteractedRef.current) persistDraft(region.latitude, region.longitude);
+      // Do not overwrite an explicitly selected Google Places result with reverse geocoding
+      // when a programmatic camera settle event fires after selection.
+      const origin = pinOriginRef.current;
+      const isProgrammaticSettleNearSearch =
+        !isUserGesture(meta) &&
+        origin.origin === 'search' &&
+        origin.point !== null &&
+        distanceM(origin.point, { lat: region.latitude, lng: region.longitude }) < 25;
+      if (isProgrammaticSettleNearSearch) return;
       // The address always describes the point under the pin.
       triggerGeocode(region.latitude, region.longitude);
     },
@@ -446,9 +477,13 @@ export default function AddEditAddressScreen() {
       placeId: details.source === 'google' ? details.place_id : null,
     });
     setMapBanner(details.approximate ? 'Approximate match. Move the map so the pin is on your door.' : null);
+    const resolvedLine = composeSelectedPlaceAddress(
+      prediction.primary_text,
+      details.formatted_address || prediction.description
+    );
     setGeocodeResult({
-      formatted_address: details.formatted_address,
-      address_line: details.formatted_address,
+      formatted_address: resolvedLine,
+      address_line: resolvedLine,
       city: details.city || '',
       country: details.country || '',
       area: details.area,
@@ -459,13 +494,13 @@ export default function AddEditAddressScreen() {
       ...(details.source === 'google' ? { place_id: details.place_id } : {}),
     });
     resetSearch();
-    setIsSearchFocused(false);
+    setIsSearchOpen(false);
   };
 
   const handleSelectSavedAddress = (address: Address) => {
     userInteractedRef.current = true;
     Keyboard.dismiss();
-    setIsSearchFocused(false);
+    setIsSearchOpen(false);
     if (!validateServiceArea({ lat: address.lat, lng: address.lng }).isServiceable) {
       showAlert('Outside service area', SERVICE_UNAVAILABLE_MESSAGE);
       resetSearch();
@@ -648,10 +683,6 @@ export default function AddEditAddressScreen() {
       ? detailsFromAddress(existingAddress)
       : undefined
     : restoredDraft?.details;
-  const searchOpen =
-    predictions.length > 0 ||
-    query.trim().length >= 2 ||
-    (isSearchFocused && (addresses.length > 0 || recentSearches.length > 0));
   const biasCity =
     (selectedAddress?.city && selectedAddress.city.trim()) ||
     (currentCity && currentCity.trim()) ||
@@ -705,7 +736,7 @@ export default function AddEditAddressScreen() {
         </View>
       )}
 
-      {/* Top: back + search */}
+      {/* Top: clean back button only — permanent search bar removed for distraction-free map */}
       <SafeAreaView edges={['top']} style={styles.topSafeArea} pointerEvents="box-none">
         <View style={styles.topBarRow} pointerEvents="box-none">
           <Pressable
@@ -716,38 +747,9 @@ export default function AddEditAddressScreen() {
           >
             <ArrowLeftIcon size={20} color={colors.neutralInk} strokeWidth={2.4} />
           </Pressable>
-          <View style={styles.searchWrap}>
-            <AddressSearchInput
-              value={query}
-              onChangeText={setQuery}
-              onClear={resetSearch}
-              onFocus={() => setIsSearchFocused(true)}
-              onBlur={() => setIsSearchFocused(false)}
-              isLoading={isSearching}
-              placeholder="Search for your area or street"
-            />
-          </View>
         </View>
 
-        {searchOpen && (
-          <View style={styles.searchResultsContainer}>
-            <AddressSearchResultsList
-              predictions={predictions}
-              recentSearches={recentSearches}
-              query={query}
-              isLoading={isSearching}
-              isError={isSearchError}
-              isDegraded={isSearchDegraded}
-              savedAddresses={addresses}
-              onSelectSavedAddress={handleSelectSavedAddress}
-              biasCity={biasCity}
-              onSelectPrediction={handleSelectPrediction}
-              onClearRecentSearches={clearRecentSearches}
-            />
-          </View>
-        )}
-
-        {Boolean(mapBanner) && !searchOpen && start.status === 'ready' && (
+        {Boolean(mapBanner) && !isSearchOpen && start.status === 'ready' && (
           <View style={styles.mapBanner} pointerEvents="none" accessibilityLiveRegion="polite">
             <Text style={styles.mapBannerText} maxFontSizeMultiplier={1.3}>
               {mapBanner}
@@ -784,9 +786,28 @@ export default function AddEditAddressScreen() {
             onDeleteAddress={isEditMode ? handleDeleteAddress : undefined}
             collapseKey={collapseKey}
             onCollapsedHeightChange={setSheetHeight}
+            onOpenSearch={() => setIsSearchOpen(true)}
           />
         </>
       )}
+
+      <LocationSearchBottomSheet
+        visible={isSearchOpen}
+        query={query}
+        onChangeQuery={setQuery}
+        onClearQuery={resetSearch}
+        predictions={predictions}
+        recentSearches={recentSearches}
+        savedAddresses={addresses}
+        isLoading={isSearching}
+        isError={isSearchError}
+        isDegraded={isSearchDegraded}
+        biasCity={biasCity}
+        onClose={() => setIsSearchOpen(false)}
+        onSelectPrediction={handleSelectPrediction}
+        onSelectSavedAddress={handleSelectSavedAddress}
+        onClearRecentSearches={clearRecentSearches}
+      />
     </View>
   );
 }
