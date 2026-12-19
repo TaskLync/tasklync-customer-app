@@ -156,6 +156,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.medium,
     fontSize: 13,
     lineHeight: 16,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   chipTextUnselected: {
     color: palette.gray600,

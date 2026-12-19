@@ -244,6 +244,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     height: 32,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: palette.iceGray,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
@@ -259,6 +260,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.medium,
     fontSize: fontSize.caption,
     color: colors.textPrimary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   pillTextActive: {
     fontFamily: fontFamily.jakarta.bold,
@@ -267,6 +271,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   clearBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: spacing.sm,
     paddingVertical: 4,
     gap: layout.iconGapCompact,
@@ -275,6 +280,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.medium,
     fontSize: 12,
     color: colors.textSecondary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   modalBackdrop: {
     flex: 1,

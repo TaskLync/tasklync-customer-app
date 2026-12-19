@@ -18,7 +18,7 @@ import { ArrowRightIcon } from '../../src/components/ui/Icon/icons';
 
 import { Screen } from '@components/layout/Screen';
 import { Text } from '@components/ui/Text';
-import { TextInput } from '@components/ui/Input/TextInput';
+import { FloatingLabelInput } from '@components/ui/Input/FloatingLabelInput';
 import { Button } from '@components/ui/Button';
 import { fontFamily } from '@design/index';
 import { useUpdateName } from '@hooks/useAuth';
@@ -144,9 +144,8 @@ export default function NameScreen() {
           </Text>
 
           <View style={styles.inputContainer}>
-            <TextInput
-              label="Your name"
-              placeholder="Enter your name"
+            <FloatingLabelInput
+              label="Enter your name"
               value={name}
               onChangeText={setName}
               autoFocus
@@ -155,7 +154,8 @@ export default function NameScreen() {
               maxLength={50}
               onSubmitEditing={handleContinue}
               onFocus={handleInputFocus}
-              error={error ?? ''}
+              error={error ?? undefined}
+              surfaceBackgroundColor={colors.bgCard}
               accessibilityLabel="Enter your name"
               accessibilityHint="We'll use this to introduce you to workers"
             />

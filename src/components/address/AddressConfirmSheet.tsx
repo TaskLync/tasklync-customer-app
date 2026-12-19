@@ -21,13 +21,14 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { CheckIcon } from '../ui/Icon/icons';
+import { AlertCircleIcon, CheckIcon } from '../ui/Icon/icons';
 import { Address, ReverseGeocodeResult } from '../../types/address.types';
 import { composeAddressLine, type AddressDetailsInput } from '../../utils/addressDetails';
 import { findNearbySavedAddress } from '../../utils/address';
 import { fontFamily, radius } from '../../design';
 import { validateServiceArea, SERVICE_UNAVAILABLE_MESSAGE } from '../../config/serviceArea.config';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
+import { FloatingAddressInput } from './FloatingAddressInput';
 import { showAlert } from '../feedback/AppAlert';
 
 /** The single address field ("House no. & street") is stored in `street`. */
@@ -126,16 +127,51 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
   const [label, setLabel] = useState<string>(initialLabel);
   const [showInputError, setShowInputError] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Track whether the user manually typed since the last location update so manual edits aren't clobbered.
   const inputTouchedRef = useRef(false);
+  const lastAutofillKeyRef = useRef<string | null>(null);
   const inputRef = useRef<TextInput>(null);
 
   // Edit mode / draft: the address can arrive after mount (cold start) — apply it until the customer types.
   useEffect(() => {
-    if (!inputTouchedRef.current) setHouseStreet(initialInput);
+    if (!inputTouchedRef.current && initialInput) {
+      setHouseStreet(initialInput);
+    }
   }, [initialInput]);
   useEffect(() => {
     setLabel(initialLabel);
   }, [initialLabel]);
+
+  // Auto-prefill Street Name/Number whenever the user searches/selects a location,
+  // uses current GPS location, or drags the map pin to a new address.
+  useEffect(() => {
+    if (!reverseGeocodeResult || isGeocoding) return;
+    if (reverseGeocodeResult.source === 'coordinates') return;
+
+    const derived = splitAddress(reverseGeocodeResult).primary;
+    const candidate = norm(derived).slice(0, ADDRESS_INPUT_MAX);
+    if (!candidate || candidate === 'Pinned location') return;
+
+    const key = `${reverseGeocodeResult.lat.toFixed(5)}:${reverseGeocodeResult.lng.toFixed(5)}:${candidate}`;
+
+    // First geocode received in Edit mode when a saved street already exists: keep the saved value.
+    if (lastAutofillKeyRef.current === null && isEditMode && norm(initialInput)) {
+      lastAutofillKeyRef.current = key;
+      return;
+    }
+
+    if (lastAutofillKeyRef.current === key) return;
+    lastAutofillKeyRef.current = key;
+
+    // Reset manual-edit guard only when the pin genuinely moved to a different location.
+    inputTouchedRef.current = false;
+    setHouseStreet(candidate);
+    setShowInputError(false);
+    onDetailsChange?.(
+      { house_unit: '', street: candidate, block_phase: '', area: '', landmark: '', instructions: '' },
+      label
+    );
+  }, [reverseGeocodeResult, isGeocoding, isEditMode, initialInput, label, onDetailsChange]);
 
   const labelOptions = useMemo(() => {
     const custom = !(PRESET_LABELS as readonly string[]).includes(initialLabel) && initialLabel.trim() ? [initialLabel] : [];
@@ -165,10 +201,12 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
   };
 
   // ── Drag between collapsed (address + Save) and expanded (+ label and address field) ──
-  const progress = useSharedValue(isEditMode ? 1 : 0);
+  // Open expanded by default so Pinned location, Street Name/Number, and label chips are immediately visible.
+  // Users can still drag down to collapse or drag the map to step the sheet out of the way.
+  const progress = useSharedValue(1);
   const extraHeight = useSharedValue(0);
   const dragStart = useSharedValue(0);
-  const [expanded, setExpanded] = useState<boolean>(isEditMode);
+  const [expanded, setExpanded] = useState<boolean>(true);
 
   const snapTo = useCallback(
     (to: 0 | 1) => {
@@ -357,35 +395,35 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
                     Already saved here as {nearby.label}
                   </Text>
                 ) : reverseGeocodeResult?.approximate && !isGeocoding ? (
-                  <Text style={styles.noteLine} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-                    Approximate. Move the map so the pin is on your door.
-                  </Text>
+                  <View style={styles.approxHintPill}>
+                    <AlertCircleIcon size={13} color={colors.neutralInkSecondary} strokeWidth={2.2} />
+                    <Text style={styles.approxHintText} numberOfLines={2} maxFontSizeMultiplier={1.3}>
+                      Approximate area — drag the map pin to your exact gate/street
+                    </Text>
+                  </View>
                 ) : null}
               </View>
             </View>
           </GestureDetector>
         </View>
 
-        {/* Expanded part: label + the one address field */}
+        {/* Expanded part: floating Street Name/Number input */}
         <Animated.View style={[styles.extraClip, extraStyle]} pointerEvents={expanded ? 'auto' : 'none'}>
           <View onLayout={onExtraLayout} style={styles.extra}>
-            <Text style={styles.fieldLabel} maxFontSizeMultiplier={1.3}>
-              House no. & street
-            </Text>
-            <TextInput
+            <FloatingAddressInput
               ref={inputRef}
+              label="Street Name/Number"
               value={houseStreet}
               onChangeText={handleChangeText}
               onFocus={() => snapTo(1)}
-              placeholder="e.g. House 12, Street 4"
-              placeholderTextColor={colors.placeholder}
-              style={[styles.input, (showInputError || inputTooLong) && styles.inputError]}
+              hasError={showInputError || inputTooLong}
+              surfaceBackgroundColor={colors.neutralBg}
               maxLength={ADDRESS_INPUT_MAX + 20}
               autoCapitalize="words"
               autoCorrect={false}
               returnKeyType="done"
               onSubmitEditing={handleSave}
-              accessibilityLabel="House number and street"
+              accessibilityLabel="Street Name/Number"
               accessibilityHint="Helps the professional find your door"
               maxFontSizeMultiplier={1.3}
             />
@@ -550,6 +588,23 @@ const createStyles = ({ colors }: AppTheme) =>
       lineHeight: 17,
       color: colors.textDanger,
     },
+    approxHintPill: {
+      marginTop: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: radius.sm,
+      backgroundColor: colors.neutralFill,
+    },
+    approxHintText: {
+      flex: 1,
+      fontFamily: fontFamily.jakarta.medium,
+      fontSize: 12,
+      lineHeight: 16,
+      color: colors.neutralInkSecondary,
+    },
     extraClip: {
       overflow: 'hidden',
     },
@@ -601,6 +656,9 @@ const createStyles = ({ colors }: AppTheme) =>
       fontFamily: fontFamily.jakarta.medium,
       fontSize: 14,
       color: colors.neutralInk,
+      textAlign: 'center',
+      textAlignVertical: 'center',
+      includeFontPadding: false,
     },
     labelChipTextSelected: {
       color: colors.neutralOnInk,
@@ -637,6 +695,9 @@ const createStyles = ({ colors }: AppTheme) =>
       fontFamily: fontFamily.jakarta.semiBold,
       fontSize: 16,
       color: colors.buttonPrimaryText,
+      textAlign: 'center',
+      textAlignVertical: 'center',
+      includeFontPadding: false,
     },
     saveTextDisabled: {
       color: colors.buttonPrimaryDisabledText,

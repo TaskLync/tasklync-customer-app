@@ -241,6 +241,9 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontSize: 14.5,
     letterSpacing: 0.2,
     color: colors.textGreen,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   applyTextDisabled: {
     color: colors.textMuted,

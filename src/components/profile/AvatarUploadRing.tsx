@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text } from 'react-native';
 import { Image } from 'expo-image';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, G } from 'react-native-svg';
 import Animated, {
   useSharedValue,
   useAnimatedProps,
@@ -11,8 +11,9 @@ import Animated, {
   FadeOut,
 } from 'react-native-reanimated';
 import { CameraIcon } from '../ui/Icon/icons';
-import { fontFamily, shadows } from '../../design';
+import { fontFamily } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
+import { getCheckoutColors } from '../booking/checkout/checkoutTokens';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -43,7 +44,9 @@ export const AvatarUploadRing: React.FC<AvatarUploadRingProps> = ({
   onPress,
   showEditBadge = false,
 }) => {
-  const { colors, palette } = useAppTheme();
+  const theme = useAppTheme();
+  const { colors, palette } = theme;
+  const c = getCheckoutColors(theme);
   const styles = useThemedStyles(createStyles);
   const isUploading = progress !== null && progress >= 0 && progress <= 1;
 
@@ -112,19 +115,19 @@ export const AvatarUploadRing: React.FC<AvatarUploadRingProps> = ({
               fill="transparent"
             />
             {/* Active Animated Progress Circle */}
-            <AnimatedCircle
-              cx={size / 2}
-              cy={size / 2}
-              r={radiusVal}
-              stroke={colors.primaryDark}
-              strokeWidth={strokeWidth}
-              strokeDasharray={circumference}
-              animatedProps={animatedProps}
-              strokeLinecap="round"
-              fill="transparent"
-              rotation="-90"
-              origin={`${size / 2}, ${size / 2}`}
-            />
+            <G transform={`rotate(-90 ${size / 2} ${size / 2})`}>
+              <AnimatedCircle
+                cx={size / 2}
+                cy={size / 2}
+                r={radiusVal}
+                stroke={colors.primaryDark}
+                strokeWidth={strokeWidth}
+                strokeDasharray={circumference}
+                animatedProps={animatedProps}
+                strokeLinecap="round"
+                fill="transparent"
+              />
+            </G>
           </Svg>
         </Animated.View>
       )}
@@ -132,7 +135,7 @@ export const AvatarUploadRing: React.FC<AvatarUploadRingProps> = ({
       {/* Camera Edit Badge */}
       {showEditBadge && (
         <View style={styles.editBadge}>
-          <CameraIcon size={14} color={palette.pureWhite} />
+          <CameraIcon size={14} color={c.surface} strokeWidth={2} />
         </View>
       )}
     </View>
@@ -155,52 +158,55 @@ export const AvatarUploadRing: React.FC<AvatarUploadRingProps> = ({
   return avatarContent;
 };
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
-  avatarContainer: {
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: palette.gray100,
-    overflow: 'visible',
-    ...shadows.sm,
-  },
-  avatarImage: {
-    backgroundColor: palette.gray100,
-  },
-  fallbackContainer: {
-    backgroundColor: colors.bgHover,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: palette.green200,
-  },
-  initialsText: {
-    fontFamily: fontFamily.poppins.bold,
-    color: colors.primaryDark,
-    letterSpacing: 0.5,
-  },
-  svgOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    transform: [{ rotate: '0deg' }],
-  },
-  editBadge: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.buttonPrimary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: colors.bgCard,
-    ...shadows.xs,
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const c = getCheckoutColors(theme);
+  return StyleSheet.create({
+    avatarContainer: {
+      position: 'relative',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.surface,
+      overflow: 'visible',
+    },
+    avatarImage: {
+      backgroundColor: c.surfaceMuted,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    fallbackContainer: {
+      backgroundColor: c.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    initialsText: {
+      fontFamily: fontFamily.inter.semiBold,
+      color: c.textPrimary,
+      letterSpacing: -0.5,
+      includeFontPadding: false,
+    },
+    svgOverlay: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    editBadge: {
+      position: 'absolute',
+      bottom: -1,
+      right: -1,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: c.textPrimary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2.5,
+      borderColor: c.bg,
+    },
+  });
+};

@@ -178,5 +178,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.semiBold,
     fontSize: fontSize.label,
     color: colors.textPrimary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

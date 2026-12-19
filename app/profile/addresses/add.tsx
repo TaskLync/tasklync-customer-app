@@ -122,6 +122,7 @@ export default function AddEditAddressScreen() {
   const { fetchLocation, acquireLocation, verifiedLocation, isFetching: isFetchingGPS, error: gpsError } =
     useCurrentLocation();
   const liveLocation = useLocationStore((s) => s.liveLocation);
+  const currentCity = useLocationStore((s) => s.currentCity);
   const permissionStatus = useLocationStore((s) => s.permissionStatus);
   const selectedAddress = useLocationStore((s) => s.selectedAddress);
   const setSelectedAddress = useLocationStore((s) => s.setSelectedAddress);
@@ -150,6 +151,7 @@ export default function AddEditAddressScreen() {
   );
   const [sheetHeight, setSheetHeight] = useState<number>(ESTIMATED_SHEET_HEIGHT + Math.max(insets.bottom, 12));
   const [collapseKey, setCollapseKey] = useState(0);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
 
   const {
     result: geocodeResult,
@@ -166,6 +168,7 @@ export default function AddEditAddressScreen() {
     predictions,
     isLoading: isSearching,
     isError: isSearchError,
+    isDegraded: isSearchDegraded,
     recentSearches,
     selectPlace,
     clearRecentSearches,
@@ -382,6 +385,7 @@ export default function AddEditAddressScreen() {
       if (!isUserGesture(meta)) return;
       userInteractedRef.current = true;
       Keyboard.dismiss();
+      setIsSearchFocused(false);
       setCollapseKey((k) => k + 1); // the sheet steps out of the way while the customer pans
     },
     [isUserGesture]
@@ -453,6 +457,38 @@ export default function AddEditAddressScreen() {
       source: details.source === 'google' ? 'search' : 'native',
       approximate: details.approximate,
       ...(details.source === 'google' ? { place_id: details.place_id } : {}),
+    });
+    resetSearch();
+    setIsSearchFocused(false);
+  };
+
+  const handleSelectSavedAddress = (address: Address) => {
+    userInteractedRef.current = true;
+    Keyboard.dismiss();
+    setIsSearchFocused(false);
+    if (!validateServiceArea({ lat: address.lat, lng: address.lng }).isServiceable) {
+      showAlert('Outside service area', SERVICE_UNAVAILABLE_MESSAGE);
+      resetSearch();
+      return;
+    }
+    showRegion(regionAt(address.lat, address.lng, CLOSE_DELTA), 'saved', true);
+    persistDraft(address.lat, address.lng);
+    setPinOrigin({
+      origin: 'saved',
+      point: { lat: address.lat, lng: address.lng },
+      accuracy: null,
+      placeId: address.place_id ?? null,
+    });
+    setMapBanner(null);
+    setGeocodeResult({
+      formatted_address: address.geocoded_address || address.address_line,
+      address_line: address.geocoded_address || address.address_line,
+      city: address.city || '',
+      country: address.country || '',
+      area: address.area,
+      lat: address.lat,
+      lng: address.lng,
+      ...(address.place_id ? { place_id: address.place_id } : {}),
     });
     resetSearch();
   };
@@ -612,7 +648,14 @@ export default function AddEditAddressScreen() {
       ? detailsFromAddress(existingAddress)
       : undefined
     : restoredDraft?.details;
-  const searchOpen = predictions.length > 0 || query.trim().length >= 2;
+  const searchOpen =
+    predictions.length > 0 ||
+    query.trim().length >= 2 ||
+    (isSearchFocused && (addresses.length > 0 || recentSearches.length > 0));
+  const biasCity =
+    (selectedAddress?.city && selectedAddress.city.trim()) ||
+    (currentCity && currentCity.trim()) ||
+    null;
   const mapBottom = Math.max(sheetHeight - SHEET_OVERLAP, 0);
 
   return (
@@ -629,6 +672,7 @@ export default function AddEditAddressScreen() {
               onRegionChange={handleRegionChange}
               onRegionChangeComplete={handleRegionChangeComplete}
               showsUserLocation={permissionStatus === 'granted'}
+              isGeocoding={isGeocoding || isFetchingGPS}
             />
           </MapErrorBoundary>
         </View>
@@ -677,6 +721,8 @@ export default function AddEditAddressScreen() {
               value={query}
               onChangeText={setQuery}
               onClear={resetSearch}
+              onFocus={() => setIsSearchFocused(true)}
+              onBlur={() => setIsSearchFocused(false)}
               isLoading={isSearching}
               placeholder="Search for your area or street"
             />
@@ -691,6 +737,10 @@ export default function AddEditAddressScreen() {
               query={query}
               isLoading={isSearching}
               isError={isSearchError}
+              isDegraded={isSearchDegraded}
+              savedAddresses={addresses}
+              onSelectSavedAddress={handleSelectSavedAddress}
+              biasCity={biasCity}
               onSelectPrediction={handleSelectPrediction}
               onClearRecentSearches={clearRecentSearches}
             />
@@ -794,6 +844,7 @@ const createStyles = ({ colors }: AppTheme) =>
       left: 0,
       right: 0,
       zIndex: 30,
+      elevation: 30,
       paddingHorizontal: 16,
       paddingTop: 8,
     },
@@ -820,6 +871,8 @@ const createStyles = ({ colors }: AppTheme) =>
     searchResultsContainer: {
       marginTop: 6,
       paddingHorizontal: 2,
+      zIndex: 40,
+      elevation: 40,
     },
     mapBanner: {
       alignSelf: 'center',

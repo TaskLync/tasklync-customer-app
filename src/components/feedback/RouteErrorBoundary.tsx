@@ -112,6 +112,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   homeButton: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
     paddingHorizontal: 20,
     paddingVertical: 12,
@@ -128,6 +129,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.semiBold,
     fontSize: 14,
     color: colors.textPrimary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   debugContainer: {
     paddingHorizontal: 20,

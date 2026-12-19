@@ -364,6 +364,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.semiBold,
     fontSize: 13.5,
     lineHeight: 18,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   primaryButtonText: {
     color: palette.pureWhite,

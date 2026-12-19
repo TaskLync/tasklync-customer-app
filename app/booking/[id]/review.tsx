@@ -701,6 +701,9 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.poppins.semiBold,
     fontSize: fontSize.body1 - 1,
     color: colors.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   submitButtonTextDisabled: {
     color: colors.textMuted,
@@ -714,6 +717,9 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.medium,
     fontSize: fontSize.dataSM,
     color: colors.textSecondary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 
   // Expired / Locked Message States
@@ -753,11 +759,16 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     backgroundColor: colors.bgCard,
     borderWidth: 1,
     borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   secondaryActionBtnText: {
     fontFamily: fontFamily.jakarta.semiBold,
     fontSize: fontSize.body2,
     color: colors.textPrimary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 
   // Locked View
@@ -853,5 +864,8 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.poppins.semiBold,
     fontSize: fontSize.body2,
     color: colors.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

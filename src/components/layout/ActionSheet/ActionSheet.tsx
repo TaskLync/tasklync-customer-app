@@ -171,6 +171,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: typography.fontFamily.jakarta.semiBold,
     fontSize: 15,
     color: colors.textPrimary,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   labelDanger: {
     color: palette.danger,
@@ -193,5 +195,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: typography.fontFamily.jakarta.semiBold,
     fontSize: 15,
     color: colors.textMuted,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

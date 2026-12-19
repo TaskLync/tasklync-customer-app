@@ -7,7 +7,7 @@ import Animated, {
   useAnimatedStyle,
   withTiming,
 } from 'react-native-reanimated';
-import { HeartIcon, LocationIcon, ShieldCheckIcon, StarIcon } from '../ui/Icon/icons';
+import { HeartIcon, LocationIcon, StarIcon, VerifiedIcon } from '../ui/Icon/icons';
 
 import { radius } from '../../design/radius';
 import { shadows } from '../../design/shadows';
@@ -153,7 +153,13 @@ export const WorkerCardHorizontal = memo<WorkerCardHorizontalProps>(({
             <Text style={styles.name} numberOfLines={1}>
               {worker.name}
             </Text>
-            <ShieldCheckIcon size={15} color={colors.primary} style={styles.verifiedIcon} />
+            <VerifiedIcon
+              size={15}
+              color={colors.pureWhite}
+              fill={colors.primaryDark}
+              strokeWidth={2.4}
+              style={styles.verifiedIcon}
+            />
           </View>
 
           {/* Profession/Category in a softer secondary gray color */}

@@ -347,6 +347,8 @@ const createStyles = ({ colors, palette }: AppTheme) =>
       fontFamily: 'PlusJakartaSans-SemiBold',
       fontSize: 15,
       textAlign: 'center',
+      textAlignVertical: 'center',
+      includeFontPadding: false,
     },
     buttonTextFilled: {
       color: colors.pureWhite,

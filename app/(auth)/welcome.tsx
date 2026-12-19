@@ -224,6 +224,9 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.medium,
     fontSize: 14,
     color: colors.textMuted,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   slide: {
     width: SCREEN_WIDTH,

@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Platform,
   AccessibilityInfo,
+  ActivityIndicator,
 } from 'react-native';
 import MapView, { PROVIDER_GOOGLE, PROVIDER_DEFAULT } from 'react-native-maps';
 import Constants from 'expo-constants';
@@ -20,8 +21,9 @@ import Animated, {
   useAnimatedStyle,
   withSpring,
   withTiming,
+  Easing,
 } from 'react-native-reanimated';
-import { LocationIcon, LocationOffIcon } from '../ui/Icon/icons';
+import { LocationOffIcon } from '../ui/Icon/icons';
 import { MapRegion } from '../../types/address.types';
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from '../../design/mapStyles';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
@@ -52,6 +54,8 @@ export interface AddressPickerMapProps {
    * far the pin is from their real position. Only when location permission is granted.
    */
   showsUserLocation?: boolean | undefined;
+  /** True while reverse-geocoding the point under the pin (shows live status in pin tooltip). */
+  isGeocoding?: boolean | undefined;
 }
 
 /**
@@ -59,17 +63,50 @@ export interface AddressPickerMapProps {
  * Android Maps SDK crashes the whole app natively when a MapView is created ("API key not found"),
  * so the map is not mounted at all in that case (see utils/mapsAvailability).
  */
-const MAP_AVAILABILITY = nativeMapAvailability(Platform.OS, Constants.expoConfig?.extra?.googleMapsKey);
+const MAP_AVAILABILITY = nativeMapAvailability(
+  Platform.OS,
+  Constants.expoConfig?.extra?.googleMapsKey || Constants.expoConfig?.android?.config?.googleMaps?.apiKey
+);
 let reportedUnavailable = false;
 /** No tiles after this long usually means no connectivity / key or billing problem. */
 const MAP_LOAD_TIMEOUT_MS = 12_000;
 
+function isValidRegion(region: MapRegion | null | undefined): region is MapRegion {
+  return (
+    !!region &&
+    typeof region.latitude === 'number' &&
+    typeof region.longitude === 'number' &&
+    typeof region.latitudeDelta === 'number' &&
+    typeof region.longitudeDelta === 'number' &&
+    Number.isFinite(region.latitude) &&
+    Number.isFinite(region.longitude) &&
+    Number.isFinite(region.latitudeDelta) &&
+    Number.isFinite(region.longitudeDelta) &&
+    region.latitude >= -90 &&
+    region.latitude <= 90 &&
+    region.longitude >= -180 &&
+    region.longitude <= 180 &&
+    region.latitudeDelta > 0 &&
+    region.longitudeDelta > 0
+  );
+}
+
 export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMapProps>(
-  ({ initialRegion, onRegionChange, onRegionChangeComplete, showsUserLocation = false }, ref) => {
+  (
+    {
+      initialRegion,
+      onRegionChange,
+      onRegionChangeComplete,
+      showsUserLocation = false,
+      isGeocoding = false,
+    },
+    ref
+  ) => {
     const { colors, isDark } = useAppTheme();
     const styles = useThemedStyles(createStyles);
     const mapRef = useRef<MapView | null>(null);
     const isMapReadyRef = useRef<boolean>(false);
+    const [isMapReady, setIsMapReady] = useState(false);
     const [tilesFailed, setTilesFailed] = useState(false);
     const loadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -105,14 +142,20 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
     }, []);
     const pendingAnimateRegionRef = useRef<{ region: MapRegion; duration: number } | null>(null);
     const isDraggingRef = useRef<boolean>(false);
+    const [isDragging, setIsDragging] = useState(false);
     const isMountedRef = useRef<boolean>(true);
     const [reduceMotion, setReduceMotion] = useState(false);
 
-    // Reanimated values for pin lift & drop bounce
+    // Reanimated values for Uber/Ola-style pin lift, bounce, shadow, dot & landing ripple
     const pinTranslateY = useSharedValue(0);
     const pinScale = useSharedValue(1);
+    const innerDotScale = useSharedValue(1);
     const shadowScale = useSharedValue(1);
-    const shadowOpacity = useSharedValue(0.25);
+    const shadowOpacity = useSharedValue(0.28);
+    const rippleScale = useSharedValue(0.5);
+    const rippleOpacity = useSharedValue(0);
+    const tooltipOpacity = useSharedValue(1);
+    const tooltipTranslateY = useSharedValue(0);
 
     useEffect(() => {
       isMountedRef.current = true;
@@ -133,6 +176,7 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
 
     const handleMapReady = useCallback(() => {
       isMapReadyRef.current = true;
+      setIsMapReady(true);
       if (pendingAnimateRegionRef.current && mapRef.current) {
         const { region, duration } = pendingAnimateRegionRef.current;
         pendingAnimateRegionRef.current = null;
@@ -146,19 +190,16 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
 
     useImperativeHandle(ref, () => ({
       animateToRegion: (region: MapRegion, duration = 400) => {
-        if (
-          typeof region?.latitude === 'number' &&
-          !isNaN(region.latitude) &&
-          typeof region?.longitude === 'number' &&
-          !isNaN(region.longitude)
-        ) {
+        if (isValidRegion(region)) {
           if (!MAP_AVAILABILITY.available) return;
+          // Clamp duration > 0 to avoid Android Maps SDK native animation crashes when duration=0.
+          const safeDuration = Math.max(50, Math.round(duration));
           if (!isMapReadyRef.current) {
-            pendingAnimateRegionRef.current = { region, duration };
+            pendingAnimateRegionRef.current = { region, duration: safeDuration };
             return;
           }
           try {
-            mapRef.current?.animateToRegion(region, duration);
+            mapRef.current?.animateToRegion(region, safeDuration);
           } catch (_e) {
             // Guard against native view detach races
           }
@@ -172,16 +213,23 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
         if (!isMountedRef.current) return;
         if (!isDraggingRef.current) {
           isDraggingRef.current = true;
+          setIsDragging(true);
           if (reduceMotion) {
-            pinTranslateY.value = -8;
+            pinTranslateY.value = -10;
             pinScale.value = 1.04;
-            shadowScale.value = 0.7;
-            shadowOpacity.value = 0.15;
+            innerDotScale.value = 0.8;
+            shadowScale.value = 0.55;
+            shadowOpacity.value = 0.14;
+            tooltipOpacity.value = 0.9;
+            tooltipTranslateY.value = -4;
           } else {
-            pinTranslateY.value = withTiming(-10, { duration: 120 });
-            pinScale.value = withTiming(1.05, { duration: 120 });
-            shadowScale.value = withTiming(0.65, { duration: 120 });
-            shadowOpacity.value = withTiming(0.12, { duration: 120 });
+            pinTranslateY.value = withTiming(-16, { duration: 150, easing: Easing.out(Easing.cubic) });
+            pinScale.value = withTiming(1.06, { duration: 150, easing: Easing.out(Easing.cubic) });
+            innerDotScale.value = withTiming(0.75, { duration: 150 });
+            shadowScale.value = withTiming(0.55, { duration: 150 });
+            shadowOpacity.value = withTiming(0.14, { duration: 150 });
+            tooltipOpacity.value = withTiming(0.88, { duration: 120 });
+            tooltipTranslateY.value = withTiming(-5, { duration: 150, easing: Easing.out(Easing.cubic) });
           }
         }
         if (
@@ -194,24 +242,46 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
           onRegionChange(region, { isGesture: details?.isGesture });
         }
       },
-      [onRegionChange, pinScale, pinTranslateY, reduceMotion, shadowOpacity, shadowScale]
+      [
+        innerDotScale,
+        onRegionChange,
+        pinScale,
+        pinTranslateY,
+        reduceMotion,
+        shadowOpacity,
+        shadowScale,
+        tooltipOpacity,
+        tooltipTranslateY,
+      ]
     );
 
     const handleRegionChangeComplete = useCallback(
       (region: MapRegion, details?: RegionChangeMeta) => {
         if (!isMountedRef.current) return;
         isDraggingRef.current = false;
+        setIsDragging(false);
         if (reduceMotion) {
           pinTranslateY.value = 0;
           pinScale.value = 1.0;
+          innerDotScale.value = 1.0;
           shadowScale.value = 1.0;
-          shadowOpacity.value = 0.25;
+          shadowOpacity.value = 0.28;
+          tooltipOpacity.value = 1;
+          tooltipTranslateY.value = 0;
         } else {
-          // Snappy spring landing bounce (150ms)
-          pinTranslateY.value = withSpring(0, { damping: 16, stiffness: 350 });
-          pinScale.value = withSpring(1.0, { damping: 16, stiffness: 350 });
-          shadowScale.value = withSpring(1.0, { damping: 16, stiffness: 350 });
-          shadowOpacity.value = withTiming(0.25, { duration: 150 });
+          // Signature tactile spring landing bounce + subtle expanding ground ripple
+          pinTranslateY.value = withSpring(0, { damping: 14, stiffness: 320, mass: 0.7 });
+          pinScale.value = withSpring(1.0, { damping: 14, stiffness: 320, mass: 0.7 });
+          innerDotScale.value = withSpring(1.0, { damping: 14, stiffness: 320 });
+          shadowScale.value = withSpring(1.0, { damping: 14, stiffness: 320 });
+          shadowOpacity.value = withTiming(0.28, { duration: 180 });
+          tooltipOpacity.value = withTiming(1, { duration: 160 });
+          tooltipTranslateY.value = withSpring(0, { damping: 16, stiffness: 300 });
+          // Ground ripple ring pulse
+          rippleScale.value = 0.45;
+          rippleOpacity.value = 0.55;
+          rippleScale.value = withTiming(2.8, { duration: 600, easing: Easing.out(Easing.cubic) });
+          rippleOpacity.value = withTiming(0, { duration: 600, easing: Easing.out(Easing.cubic) });
         }
         if (
           typeof region?.latitude === 'number' &&
@@ -223,7 +293,19 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
           onRegionChangeComplete(region, { isGesture: details?.isGesture });
         }
       },
-      [onRegionChangeComplete, pinScale, pinTranslateY, reduceMotion, shadowOpacity, shadowScale]
+      [
+        innerDotScale,
+        onRegionChangeComplete,
+        pinScale,
+        pinTranslateY,
+        reduceMotion,
+        rippleOpacity,
+        rippleScale,
+        shadowOpacity,
+        shadowScale,
+        tooltipOpacity,
+        tooltipTranslateY,
+      ]
     );
 
     const pinAnimatedStyle = useAnimatedStyle(() => ({
@@ -233,12 +315,26 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
       ],
     }));
 
+    const innerDotAnimatedStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: innerDotScale.value }],
+    }));
+
     const shadowAnimatedStyle = useAnimatedStyle(() => ({
       transform: [{ scale: shadowScale.value }],
       opacity: shadowOpacity.value,
     }));
 
-    if (!MAP_AVAILABILITY.available) {
+    const rippleAnimatedStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: rippleScale.value }],
+      opacity: rippleOpacity.value,
+    }));
+
+    const tooltipAnimatedStyle = useAnimatedStyle(() => ({
+      opacity: tooltipOpacity.value,
+      transform: [{ translateY: tooltipTranslateY.value }],
+    }));
+
+    if (!MAP_AVAILABILITY.available || !isValidRegion(initialRegion)) {
       // The screen stays fully usable: search and "Use my location" still set the address.
       return (
         <View style={[styles.container, styles.unavailable]} accessibilityLiveRegion="polite">
@@ -269,7 +365,7 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
           onMapLoaded={handleMapLoaded}
           onRegionChange={handleRegionChange}
           onRegionChangeComplete={handleRegionChangeComplete}
-          showsUserLocation={showsUserLocation}
+          showsUserLocation={isMapReady && showsUserLocation}
           showsMyLocationButton={false}
           showsCompass={false}
           showsBuildings={true}
@@ -292,17 +388,50 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
           </View>
         )}
 
-        {/* Fixed Absolutely-Positioned Center Pin Overlay */}
+        {/* Award-Winning Floating Center Pin (Uber / Ola / Careem style) */}
         <View style={styles.centerPinContainer} pointerEvents="none">
-          {/* Ground drop shadow */}
-          <Animated.View style={[styles.pinGroundShadow, shadowAnimatedStyle]} />
+          {/* Exact-center ground anchor layer (never moves — millimeter accuracy) */}
+          <View style={styles.groundLayer}>
+            {/* Expanding landing pulse ring */}
+            <Animated.View style={[styles.groundRipple, rippleAnimatedStyle]} />
+            {/* Soft animated drop shadow */}
+            <Animated.View style={[styles.pinGroundShadow, shadowAnimatedStyle]} />
+            {/* Fixed precision anchor dot */}
+            <View style={styles.groundAnchorDot} />
+          </View>
 
-          {/* Floating animated pin icon */}
-          <Animated.View style={[styles.pinIconWrapper, pinAnimatedStyle]}>
-            <View style={styles.pinHead}>
-              <LocationIcon size={34} color={colors.primaryDark} strokeWidth={2.4} />
-              <View style={styles.pinDot} />
+          {/* Animated lifting pin + dynamic tooltip pill */}
+          <Animated.View style={[styles.pinAssembly, pinAnimatedStyle]}>
+            <Animated.View style={[styles.tooltipWrap, tooltipAnimatedStyle]}>
+              <View style={styles.tooltipPill}>
+                {isDragging ? (
+                  <Text style={styles.tooltipText} maxFontSizeMultiplier={1.2}>
+                    Drop pin here
+                  </Text>
+                ) : isGeocoding ? (
+                  <View style={styles.tooltipLoadingRow}>
+                    <ActivityIndicator size="small" color={colors.neutralOnInk} style={styles.tooltipSpinner} />
+                    <Text style={styles.tooltipText} maxFontSizeMultiplier={1.2}>
+                      Locating…
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={styles.tooltipText} maxFontSizeMultiplier={1.2}>
+                    Service here
+                  </Text>
+                )}
+              </View>
+              <View style={styles.tooltipCaret} />
+            </Animated.View>
+
+            {/* Sculpted brand-green circular pin head with white halo ring */}
+            <View style={styles.pinHeadOuter}>
+              <View style={styles.pinHeadInner}>
+                <Animated.View style={[styles.pinInnerDot, innerDotAnimatedStyle]} />
+              </View>
             </View>
+            {/* Precision tapered stem connecting head to exact center anchor */}
+            <View style={styles.pinStem} />
           </Animated.View>
         </View>
       </View>
@@ -393,29 +522,127 @@ const createStyles = ({ palette, colors }: AppTheme) => StyleSheet.create({
     justifyContent: 'center',
     zIndex: 10,
   },
-  pinIconWrapper: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 36,
-  },
-  pinHead: {
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pinDot: {
+  groundLayer: {
     position: 'absolute',
-    top: 9,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: palette.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  groundRipple: {
+    position: 'absolute',
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.primaryDark,
   },
   pinGroundShadow: {
     position: 'absolute',
-    width: 14,
-    height: 6,
-    borderRadius: 3,
+    width: 18,
+    height: 7,
+    borderRadius: 4,
     backgroundColor: palette.black,
+  },
+  groundAnchorDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: colors.primaryDark,
+    borderWidth: 1.5,
+    borderColor: palette.pureWhite,
+    shadowColor: palette.black,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.25,
+    shadowRadius: 2,
+    elevation: 3,
+  },
+  // Pin stem tip sits mathematically at 50% vertical center regardless of tooltip text height / font scale.
+  pinAssembly: {
+    position: 'absolute',
+    bottom: '50%',
+    alignItems: 'center',
+  },
+  tooltipWrap: {
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  tooltipPill: {
+    backgroundColor: colors.neutralInk,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    shadowColor: palette.black,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.24,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  tooltipLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  tooltipSpinner: {
+    transform: [{ scale: 0.65 }],
+    marginVertical: -4,
+    marginHorizontal: -3,
+  },
+  tooltipText: {
+    fontFamily: fontFamily.jakarta.semiBold,
+    fontSize: 11,
+    lineHeight: 14,
+    letterSpacing: 0.1,
+    color: colors.neutralOnInk,
+  },
+  tooltipCaret: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 5,
+    borderRightWidth: 5,
+    borderTopWidth: 5,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: colors.neutralInk,
+    marginTop: -0.5,
+  },
+  pinHeadOuter: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: palette.pureWhite,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: palette.black,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.28,
+    shadowRadius: 8,
+    elevation: 10,
+  },
+  pinHeadInner: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.primaryDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinInnerDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: palette.pureWhite,
+  },
+  pinStem: {
+    width: 3,
+    height: 18,
+    borderBottomLeftRadius: 2,
+    borderBottomRightRadius: 2,
+    backgroundColor: colors.neutralInk,
+    marginTop: -2,
+    shadowColor: palette.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 4,
   },
 });

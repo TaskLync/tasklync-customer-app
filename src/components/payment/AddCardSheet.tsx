@@ -434,6 +434,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.medium,
     fontSize: fontSize.micro + 1,
     color: colors.textMuted,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   typeTabTextActive: {
     fontFamily: fontFamily.jakarta.bold,
@@ -531,6 +534,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.poppins.semiBold,
     fontSize: fontSize.body1,
     color: colors.textOnGreen,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   disabledNoticeBox: {
     backgroundColor: colors.warningLight,

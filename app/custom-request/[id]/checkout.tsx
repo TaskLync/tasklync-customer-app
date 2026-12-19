@@ -614,5 +614,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-Bold',
     fontSize: 14,
     color: colors.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

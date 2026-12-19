@@ -121,5 +121,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.poppins.bold,
     fontSize: 15,
     color: palette.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

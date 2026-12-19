@@ -37,6 +37,8 @@ export interface AddressPickerMapProps {
   onRegionChangeComplete: (region: MapRegion, meta: RegionChangeMeta) => void;
   /** Native only (blue "you are here" dot); accepted for prop parity. */
   showsUserLocation?: boolean | undefined;
+  /** Optional loading state while reverse-geocoding the pin spot (accepted for prop parity). */
+  isGeocoding?: boolean | undefined;
 }
 
 export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMapProps>(

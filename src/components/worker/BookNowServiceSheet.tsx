@@ -193,5 +193,8 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.bold,
     fontSize: 15.5,
     color: colors.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

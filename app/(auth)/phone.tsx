@@ -163,7 +163,7 @@ export default function PhoneScreen() {
           bounces={false}
         >
           <View style={styles.iconContainer}>
-            <PhoneIcon size={28} color={colors.primary} />
+            <PhoneIcon size={26} color={colors.textPrimary} strokeWidth={1.9} />
           </View>
 
           <Text variant="h1" color="primary" style={styles.title}>
@@ -247,13 +247,13 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     paddingBottom: 24,
   },
   iconContainer: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: colors.bgHover,
+    width: 60,
+    height: 60,
+    borderRadius: 18,
+    backgroundColor: colors.neutralFill,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 28,
+    marginBottom: 24,
   },
   title: {
     marginBottom: 8,

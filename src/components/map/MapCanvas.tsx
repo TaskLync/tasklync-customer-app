@@ -1,6 +1,7 @@
 import { memo, FC, RefObject } from 'react';
-import { StyleSheet, View, Platform } from 'react-native';
+import { StyleSheet, View, Text, Platform } from 'react-native';
 import MapView, { Region, PROVIDER_GOOGLE, PROVIDER_DEFAULT } from 'react-native-maps';
+import Constants from 'expo-constants';
 import { Coordinates } from '../../types/location.types';
 import { WorkerNearby } from '../../types/worker.types';
 import { UserMarker } from './UserMarker';
@@ -8,6 +9,12 @@ import { WorkerMarker } from './WorkerMarker';
 import { RadiusCircle } from './RadiusCircle';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from '../../design/mapStyles';
+import { nativeMapAvailability } from '../../utils/mapsAvailability';
+
+const MAP_AVAILABILITY = nativeMapAvailability(
+  Platform.OS,
+  Constants.expoConfig?.extra?.googleMapsKey || Constants.expoConfig?.android?.config?.googleMaps?.apiKey
+);
 
 interface MapCanvasProps {
   mapRef: RefObject<MapView | null>;
@@ -46,6 +53,16 @@ export const MapCanvas: FC<MapCanvasProps> = memo(({
     latitudeDelta: 0.04,
     longitudeDelta: 0.04,
   };
+
+  if (!MAP_AVAILABILITY.available) {
+    return (
+      <View style={[styles.container, styles.unavailable]}>
+        <Text style={styles.unavailableText}>
+          Map preview is unavailable right now. Please ensure GOOGLE_MAPS_KEY is configured in this build.
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -112,5 +129,16 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+  },
+  unavailable: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+  },
+  unavailableText: {
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+    color: colors.textSecondary,
   },
 });

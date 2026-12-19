@@ -59,11 +59,15 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     flex: 1,
     paddingVertical: 16,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   tabLabel: {
     fontFamily: 'PlusJakartaSans-Medium',
     fontSize: 14,
     color: colors.textSecondary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   tabLabelActive: {
     fontFamily: 'PlusJakartaSans-SemiBold',

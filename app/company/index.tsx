@@ -455,6 +455,7 @@ const createStyles = ({ colors, companyTokens, isDark }: AppTheme) =>
       height: 34,
       paddingHorizontal: 16,
       borderRadius: 17,
+      alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.neutralFill,
     },
@@ -466,6 +467,9 @@ const createStyles = ({ colors, companyTokens, isDark }: AppTheme) =>
       fontSize: 13,
       lineHeight: 17,
       color: colors.textSecondary, // AA on neutralFill in both themes
+      textAlign: 'center',
+      textAlignVertical: 'center',
+      includeFontPadding: false,
     },
     chipTextSelected: {
       fontFamily: 'PlusJakartaSans-SemiBold',

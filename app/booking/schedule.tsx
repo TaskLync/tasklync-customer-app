@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useCallback, useState } from 'react';
 import { View, ScrollView, StyleSheet } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 
 // Design system
@@ -17,11 +17,15 @@ import { checkoutHold } from '../../src/services/booking/checkoutHold';
 import { invalidateAvailability } from '../../src/utils/availabilityEvents';
 
 // Components
-import { StepProgress } from '../../src/components/booking/StepProgress';
+import { CheckoutHeader } from '../../src/components/booking/checkout/CheckoutHeader';
+import {
+  checkoutRadius,
+  checkoutSpace,
+  getCheckoutColors,
+} from '../../src/components/booking/checkout/checkoutTokens';
 import { BookingFooterCTA } from '../../src/components/booking/BookingFooterCTA';
 
 // Schedule Subcomponents
-import { ScheduleHeader } from '../../src/components/booking/schedule/ScheduleHeader';
 import { CalendarHeader } from '../../src/components/booking/schedule/CalendarHeader';
 import { CalendarWeekdayRow } from '../../src/components/booking/schedule/CalendarWeekdayRow';
 import { CalendarGrid } from '../../src/components/booking/schedule/CalendarGrid';
@@ -33,7 +37,6 @@ import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
 export default function ScheduleScreen() {
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
-  const insets = useSafeAreaInsets();
 
   // Cart store for selected worker and items info
   const cartWorker = useCartStore((s) => s.worker);
@@ -170,11 +173,13 @@ export default function ScheduleScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <ThemedStatusBar />
       <View style={styles.container}>
-        {/* Screen Header */}
-        <ScheduleHeader />
-
-        {/* Funnel Step Progress Primitive (Step 2 of 4: Schedule) */}
-        <StepProgress currentStep={2} />
+        {/* Unified Funnel Header (Step 2 of 4) */}
+        <CheckoutHeader
+          title="Date & time"
+          showProgress
+          progressStep={2}
+          totalSteps={4}
+        />
 
         {/* Scrollable Content */}
         <ScrollView
@@ -182,7 +187,7 @@ export default function ScheduleScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* Calendar Section */}
+          {/* Calendar Card */}
           <View style={styles.calendarCard}>
             <CalendarHeader
               monthLabel={monthLabel}
@@ -203,7 +208,7 @@ export default function ScheduleScreen() {
             />
           </View>
 
-          {/* Time Slot Grid Section (only rendered when date is selected) */}
+          {/* Time Slot Grid Card */}
           {normalizedSelectedDate && (
             <TimeSlotGrid
               slots={slots}
@@ -214,22 +219,21 @@ export default function ScheduleScreen() {
               onSelectSlot={setSelectedTimeSlot}
             />
           )}
-
-          {/* Bottom spacing to ensure scroll clears sticky footer */}
-          <View style={{ height: 112 + insets.bottom }} />
         </ScrollView>
 
         {/* Sticky Continue Footer */}
         <BookingFooterCTA
-          label="Next: address →"
+          label="Continue"
+          caption={selectedDate && selectedTimeSlot ? selectedDate : undefined}
           subtext={
             selectedDate && selectedTimeSlot
-              ? `${selectedDate} • ${selectedTimeSlot}`
-              : 'Select date & time slot'
+              ? selectedTimeSlot
+              : 'Select date & time'
           }
           enabled={isSelectedSlotAvailable && !isHolding}
           loading={isHolding}
           onPress={handleContinue}
+          placement="inline"
         />
       </View>
 
@@ -247,33 +251,33 @@ export default function ScheduleScreen() {
   );
 }
 
-const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.bgApp,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: colors.bgApp,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingTop: 8,
-    paddingBottom: 20,
-  },
-  calendarCard: {
-    backgroundColor: colors.bgCard,
-    marginHorizontal: 20,
-    marginTop: 8,
-    marginBottom: 16,
-    paddingBottom: 14,
-    overflow: 'hidden',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  footerSpacer: {
-    height: 120,
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const c = getCheckoutColors(theme);
+  return StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: c.surface,
+    },
+    container: {
+      flex: 1,
+      backgroundColor: c.bg,
+    },
+    scrollView: {
+      flex: 1,
+    },
+    scrollContent: {
+      paddingHorizontal: checkoutSpace.xl,
+      paddingTop: checkoutSpace.lg,
+      paddingBottom: checkoutSpace.xxl,
+      gap: checkoutSpace.xl,
+    },
+    calendarCard: {
+      backgroundColor: c.surface,
+      borderRadius: checkoutRadius.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingBottom: checkoutSpace.md + 2,
+      overflow: 'hidden',
+    },
+  });
+};

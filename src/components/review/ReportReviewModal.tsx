@@ -17,6 +17,17 @@ import { ReportReason, REPORT_REASONS, ReportReviewPayload } from '../../types/r
 import { reviewApi, extractReviewErrorMessage } from '../../services/api/review.api';
 import { fontFamily, fontSize, radius, spacing } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
+import {
+  BOTTOM_SHEET_HANDLE_BOTTOM_SPACING,
+  BOTTOM_SHEET_HANDLE_HEIGHT,
+  BOTTOM_SHEET_HANDLE_RADIUS,
+  BOTTOM_SHEET_HANDLE_TOP_SPACING,
+  BOTTOM_SHEET_HANDLE_WIDTH,
+  BOTTOM_SHEET_HORIZONTAL_PADDING,
+  BOTTOM_SHEET_OVERLAY_COLOR,
+  BOTTOM_SHEET_RADIUS,
+  getBottomSheetColors,
+} from '../layout/BottomSheet/bottomSheetTokens';
 import { showAlert } from '../feedback/AppAlert';
 
 export interface ReportReviewModalProps {
@@ -106,6 +117,7 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
           />
 
           <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
+            <View style={styles.handleBar} />
             {/* Header */}
             <View style={styles.sheetHeader}>
               <View style={styles.headerTitleRow}>
@@ -229,22 +241,33 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({
   );
 };
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
+const createStyles = (theme: AppTheme) => {
+  const { colors, palette } = theme;
+  const sheetColors = getBottomSheetColors(theme);
+  return StyleSheet.create({
   flexOne: {
     flex: 1,
   },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: BOTTOM_SHEET_OVERLAY_COLOR,
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: colors.bottomSheetBackground,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
+    backgroundColor: sheetColors.background,
+    borderTopLeftRadius: BOTTOM_SHEET_RADIUS,
+    borderTopRightRadius: BOTTOM_SHEET_RADIUS,
+    paddingHorizontal: BOTTOM_SHEET_HORIZONTAL_PADDING,
+    paddingTop: BOTTOM_SHEET_HANDLE_TOP_SPACING,
     maxHeight: '90%',
+  },
+  handleBar: {
+    alignSelf: 'center',
+    width: BOTTOM_SHEET_HANDLE_WIDTH,
+    height: BOTTOM_SHEET_HANDLE_HEIGHT,
+    borderRadius: BOTTOM_SHEET_HANDLE_RADIUS,
+    backgroundColor: sheetColors.handle,
+    marginBottom: BOTTOM_SHEET_HANDLE_BOTTOM_SPACING + 4,
   },
   sheetHeader: {
     flexDirection: 'row',
@@ -394,6 +417,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.semiBold,
     fontSize: fontSize.body2,
     color: colors.textSecondary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   submitBtn: {
     flex: 1.5,
@@ -413,5 +439,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.poppins.semiBold,
     fontSize: fontSize.body2,
     color: '#FFFFFF',
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });
+};

@@ -4,8 +4,13 @@ import { SlotInfo } from '../../../hooks/useWorkerSlots';
 import { TimeSlotChip } from './TimeSlotChip';
 import { TimeSlotSkeleton } from './TimeSlotSkeleton';
 import { SkeletonGroup } from '../../ui/Skeleton/Skeleton';
-import { fontFamily, radius } from '../../../design';
+import { fontFamily } from '../../../design';
 import { useThemedStyles, type AppTheme } from '../../../theme/useAppTheme';
+import {
+  checkoutRadius,
+  checkoutSpace,
+  getCheckoutColors,
+} from '../checkout/checkoutTokens';
 
 export interface TimeSlotGridProps {
   slots: SlotInfo[];
@@ -25,145 +30,148 @@ export const TimeSlotGrid: React.FC<TimeSlotGridProps> = ({
   onRetry,
 }) => {
   const styles = useThemedStyles(createStyles);
+  const availableCount = slots.filter((s) => s.available).length;
+
   return (
-    <View style={styles.container}>
+    <View style={styles.section}>
       <View style={styles.headerRow}>
-        <Text style={styles.sectionTitle}>Available Time Slots</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          Available time slots
+        </Text>
         {!isLoading && !isError && slots.length > 0 && (
-          <Text style={styles.slotCountText}>
-            {slots.filter((s) => s.available).length} available
-          </Text>
+          <Text style={styles.slotCountText}>{availableCount} available</Text>
         )}
       </View>
 
-      <View style={styles.grid}>
-        {isLoading ? (
-          <SkeletonGroup style={[styles.grid, styles.skeletonGrid]} accessibilityLabel="Loading time slots">
-            {Array.from({ length: 6 }).map((_, idx) => (
-              <TimeSlotSkeleton key={`slot-skel-${idx}`} />
-            ))}
-          </SkeletonGroup>
-        ) : isError ? (
-          <View style={styles.emptySlotBox}>
-            <Text style={styles.emptySlotText}>Couldn't load available slots</Text>
-            <Text style={styles.emptySlotSub}>
-              Please check your internet connection and try again.
-            </Text>
-            {onRetry && (
-              <Pressable
-                style={({ pressed }) => [styles.retryBtn, pressed && styles.retryBtnPressed]}
-                onPress={onRetry}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Retry loading slots"
-              >
-                <Text 
-                  style={styles.retryBtnText}
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
+      <View style={styles.card}>
+        <View style={styles.grid}>
+          {isLoading ? (
+            <SkeletonGroup style={[styles.grid, styles.skeletonGrid]} accessibilityLabel="Loading time slots">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <TimeSlotSkeleton key={`slot-skel-${idx}`} />
+              ))}
+            </SkeletonGroup>
+          ) : isError ? (
+            <View style={styles.emptySlotBox}>
+              <Text style={styles.emptySlotText}>Couldn't load available slots</Text>
+              <Text style={styles.emptySlotSub}>
+                Check your internet connection and try again.
+              </Text>
+              {onRetry && (
+                <Pressable
+                  style={({ pressed }) => [styles.retryBtn, pressed && styles.retryBtnPressed]}
+                  onPress={onRetry}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry loading slots"
                 >
-                  Retry
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        ) : slots.length > 0 ? (
-          slots.map((slot) => (
-            <TimeSlotChip
-              key={slot.id}
-              slot={slot}
-              isSelected={selectedTimeSlot === slot.timeStr}
-              onSelect={onSelectSlot}
-            />
-          ))
-        ) : (
-          <View style={styles.emptySlotBox}>
-            <Text style={styles.emptySlotText}>No available slots on this date</Text>
-            <Text style={styles.emptySlotSub}>
-              Please pick another date on the calendar.
-            </Text>
-          </View>
-        )}
+                  <Text style={styles.retryBtnText} numberOfLines={1}>
+                    Try again
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          ) : slots.length > 0 ? (
+            slots.map((slot) => (
+              <TimeSlotChip
+                key={slot.id}
+                slot={slot}
+                isSelected={selectedTimeSlot === slot.timeStr}
+                onSelect={onSelectSlot}
+              />
+            ))
+          ) : (
+            <View style={styles.emptySlotBox}>
+              <Text style={styles.emptySlotText}>No available slots on this date</Text>
+              <Text style={styles.emptySlotSub}>
+                Please pick another date on the calendar.
+              </Text>
+            </View>
+          )}
+        </View>
       </View>
     </View>
   );
 };
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
-  container: {
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    backgroundColor: palette.white,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontFamily: fontFamily.poppins.semiBold,
-    fontSize: 15,
-    lineHeight: 20,
-    color: colors.textPrimary,
-  },
-  slotCountText: {
-    fontFamily: fontFamily.jakarta.medium,
-    fontSize: 12,
-    color: colors.primaryDark,
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-  skeletonGrid: {
-    width: '100%',
-  },
-  emptySlotBox: {
-    width: '100%',
-    padding: 16,
-    borderRadius: 12,
-    backgroundColor: palette.gray50,
-    borderWidth: 1,
-    borderColor: palette.gray200,
-    alignItems: 'center',
-    marginVertical: 4,
-  },
-  emptySlotText: {
-    fontFamily: fontFamily.poppins.semiBold,
-    fontSize: 13,
-    color: colors.textPrimary,
-    marginBottom: 4,
-  },
-  emptySlotSub: {
-    fontFamily: fontFamily.jakarta.regular,
-    fontSize: 12,
-    color: colors.textMuted,
-    textAlign: 'center',
-    lineHeight: 16,
-  },
-  retryBtn: {
-    marginTop: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
-    backgroundColor: colors.buttonPrimary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-  },
-  retryBtnPressed: {
-    opacity: 0.8,
-  },
-  retryBtnText: {
-    fontFamily: fontFamily.jakarta.semiBold,
-    fontSize: 12,
-    lineHeight: 16,
-    color: palette.pureWhite,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    includeFontPadding: false,
-    alignSelf: 'center',
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const c = getCheckoutColors(theme);
+  return StyleSheet.create({
+    section: {
+      gap: checkoutSpace.sm,
+    },
+    headerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    sectionTitle: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 13,
+      lineHeight: 18,
+      color: c.textSecondary,
+    },
+    slotCountText: {
+      fontFamily: fontFamily.inter.medium,
+      fontSize: 12.5,
+      lineHeight: 16,
+      color: c.textTertiary,
+    },
+    card: {
+      backgroundColor: c.surface,
+      borderRadius: checkoutRadius.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingHorizontal: checkoutSpace.md,
+      paddingTop: checkoutSpace.md,
+      paddingBottom: 2,
+    },
+    grid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+    },
+    skeletonGrid: {
+      width: '100%',
+    },
+    emptySlotBox: {
+      width: '100%',
+      paddingVertical: checkoutSpace.xl,
+      paddingHorizontal: checkoutSpace.lg,
+      alignItems: 'center',
+      marginBottom: checkoutSpace.md,
+    },
+    emptySlotText: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 14,
+      color: c.textPrimary,
+      marginBottom: 4,
+    },
+    emptySlotSub: {
+      fontFamily: fontFamily.inter.regular,
+      fontSize: 13,
+      color: c.textSecondary,
+      textAlign: 'center',
+      lineHeight: 18,
+    },
+    retryBtn: {
+      marginTop: checkoutSpace.md,
+      paddingHorizontal: checkoutSpace.lg,
+      paddingVertical: checkoutSpace.sm,
+      borderRadius: checkoutRadius.sm + 2,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+    retryBtnPressed: {
+      backgroundColor: c.surfaceMuted,
+    },
+    retryBtnText: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 13,
+      lineHeight: 18,
+      color: c.textPrimary,
+      includeFontPadding: false,
+    },
+  });
+};

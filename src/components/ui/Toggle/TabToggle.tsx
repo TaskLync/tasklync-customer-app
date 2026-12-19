@@ -157,5 +157,7 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   labelText: {
     fontSize: 14,
     textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

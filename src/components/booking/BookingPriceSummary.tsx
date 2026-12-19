@@ -6,6 +6,7 @@ import { fontFamily } from '../../design';
 import { formatRs, type PriceSummaryRow } from '../../utils/offers';
 import { useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 import { useAppTheme } from '../../theme/useAppTheme';
+import { checkoutSpace, getCheckoutColors } from './checkout/checkoutTokens';
 
 export interface BookingPriceSummaryProps {
   /** Built by buildPriceSummaryRows() from server values. */
@@ -21,7 +22,8 @@ export interface BookingPriceSummaryProps {
 /** The rows alone (no card, no total): for screens that already own the card and the total row. */
 export const PriceSummaryRows: React.FC<{ rows: PriceSummaryRow[]; compact?: boolean }> = ({ rows, compact = false }) => {
   const styles = useThemedStyles(createStyles);
-  const { palette } = useAppTheme();
+  const theme = useAppTheme();
+  const c = getCheckoutColors(theme);
   return (
     <>
       {rows.map((row) => {
@@ -29,12 +31,12 @@ export const PriceSummaryRows: React.FC<{ rows: PriceSummaryRow[]; compact?: boo
         return (
           <View key={row.key} style={[styles.row, compact && styles.rowCompact]}>
             <View style={styles.labelCol}>
-              <Text style={[styles.label, good && { color: palette.green700 }]} numberOfLines={1}>
+              <Text style={styles.label} numberOfLines={1}>
                 {row.label}
               </Text>
               {row.hint ? <Text style={styles.hint}>{row.hint}</Text> : null}
             </View>
-            <Text style={[styles.value, good && { color: palette.green700 }]}>
+            <Text style={[styles.value, good && { color: c.discountText }]}>
               {row.display ?? (good ? `- ${formatRs(Math.abs(row.amount))}` : formatRs(row.amount))}
             </Text>
           </View>
@@ -75,65 +77,75 @@ export const BookingPriceSummary: React.FC<BookingPriceSummaryProps> = ({
   );
 };
 
-const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
-  card: {
-    width: '100%',
-  },
-  totalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 12,
-    paddingTop: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    gap: 12,
-  },
-  totalLabel: {
-    fontFamily: fontFamily.jakarta.semiBold,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
-  totalAmount: {
-    fontFamily: fontFamily.inter.semiBold,
-    fontSize: 20,
-    letterSpacing: -0.3,
-    color: colors.textPrimary,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
-    gap: 12,
-  },
-  rowCompact: {
-    paddingVertical: 4,
-  },
-  labelCol: {
-    flex: 1,
-    minWidth: 0,
-  },
-  label: {
-    fontFamily: fontFamily.jakarta.regular,
-    fontSize: 14,
-    color: colors.textSecondary,
-  },
-  hint: {
-    marginTop: 1,
-    fontFamily: fontFamily.jakarta.medium,
-    fontSize: 11.5,
-    color: colors.textMuted,
-  },
-  value: {
-    fontFamily: fontFamily.inter.medium,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  skRow: {
-    marginVertical: 7,
-  },
-  skTotal: {
-    marginTop: 14,
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const c = getCheckoutColors(theme);
+  return StyleSheet.create({
+    card: {
+      width: '100%',
+    },
+    totalRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: checkoutSpace.md,
+      paddingTop: checkoutSpace.md + 2,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.border,
+      gap: checkoutSpace.md,
+    },
+    totalLabel: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 15,
+      lineHeight: 20,
+      color: c.textPrimary,
+    },
+    totalAmount: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 18,
+      lineHeight: 24,
+      letterSpacing: -0.3,
+      color: c.textPrimary,
+      fontVariant: ['tabular-nums'],
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      paddingVertical: 6,
+      gap: checkoutSpace.md,
+    },
+    rowCompact: {
+      paddingVertical: 5,
+    },
+    labelCol: {
+      flex: 1,
+      minWidth: 0,
+    },
+    label: {
+      fontFamily: fontFamily.inter.regular,
+      fontSize: 14,
+      lineHeight: 20,
+      color: c.textSecondary,
+    },
+    hint: {
+      marginTop: 1,
+      fontFamily: fontFamily.inter.medium,
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: c.textTertiary,
+    },
+    value: {
+      fontFamily: fontFamily.inter.medium,
+      fontSize: 14,
+      lineHeight: 20,
+      color: c.textPrimary,
+      fontVariant: ['tabular-nums'],
+    },
+    skRow: {
+      marginVertical: 7,
+    },
+    skTotal: {
+      marginTop: 14,
+    },
+  });
+};

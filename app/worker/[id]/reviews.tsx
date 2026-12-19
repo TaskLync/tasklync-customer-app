@@ -282,6 +282,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   filterPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: radius.pill,
@@ -294,6 +295,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   },
   filterPillText: {
     fontSize: 13,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   filterPillTextInactive: {
     fontFamily: fonts.jakarta.medium,

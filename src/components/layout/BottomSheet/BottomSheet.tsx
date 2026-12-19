@@ -41,6 +41,13 @@ import {
   GestureHandlerRootView,
 } from 'react-native-gesture-handler';
 import { BottomSheetHandle } from './BottomSheetHandle';
+import {
+  BOTTOM_SHEET_HANDLE_ZONE_HEIGHT,
+  BOTTOM_SHEET_HORIZONTAL_PADDING,
+  BOTTOM_SHEET_OVERLAY_OPACITY,
+  BOTTOM_SHEET_RADIUS,
+  getBottomSheetColors,
+} from './bottomSheetTokens';
 import { useThemedStyles, type AppTheme } from '../../../theme/useAppTheme';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -107,7 +114,7 @@ export const BottomSheet = forwardRef<BottomSheetRef, BottomSheetProps>(
       closeOnBackdropPress = true,
       enablePanDownToClose = true,
       contentPadding = true,
-      backdropOpacity = 0.45,
+      backdropOpacity = BOTTOM_SHEET_OVERLAY_OPACITY,
       style,
       handleStyle,
       children,
@@ -148,7 +155,7 @@ export const BottomSheet = forwardRef<BottomSheetRef, BottomSheetProps>(
           }
           if (point === 'auto') {
             return measuredContentHeight > 0
-              ? Math.min(measuredContentHeight + 36, maxAllowedHeight)
+              ? Math.min(measuredContentHeight + BOTTOM_SHEET_HANDLE_ZONE_HEIGHT, maxAllowedHeight)
               : Math.min(effectiveScreenHeight * 0.7, maxAllowedHeight);
           }
           if (typeof point === 'string' && point.endsWith('%')) {
@@ -176,11 +183,11 @@ export const BottomSheet = forwardRef<BottomSheetRef, BottomSheetProps>(
       }
 
       // 2. Explicit Auto-height mode (['auto']):
-      // Account for the 32px drag handle zone so the content area + paddingBottom is never clipped
+      // Account for the compact drag handle zone so content + paddingBottom is never clipped
       if (snapPoints && snapPoints.length === 1 && snapPoints[0] === 'auto') {
         const autoHeight =
           measuredContentHeight > 0
-            ? Math.min(measuredContentHeight + 36, maxAllowedHeight)
+            ? Math.min(measuredContentHeight + BOTTOM_SHEET_HANDLE_ZONE_HEIGHT, maxAllowedHeight)
             : Math.min(effectiveScreenHeight * 0.5, maxAllowedHeight);
 
         return {
@@ -852,56 +859,57 @@ export const BottomSheet = forwardRef<BottomSheetRef, BottomSheetProps>(
 
 BottomSheet.displayName = 'BottomSheet';
 
-const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
-  modalRoot: {
-    flex: 1,
-  },
-  keyboardContainer: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  backdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: '#000000',
-  },
-  sheetContainer: {
-    width: '100%',
-    // Lets the fixed-height sheet shrink to fit above the keyboard.
-    flexShrink: 1,
-    backgroundColor: colors.bottomSheetBackground,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    overflow: 'hidden',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: -4 },
-        shadowOpacity: 0.12,
-        shadowRadius: 16,
-      },
-      android: {
-        elevation: 16,
-      },
-    }),
-  },
-  handleArea: {
-    width: '100%',
-    alignItems: 'center',
-    paddingTop: 8,
-    paddingBottom: 6,
-    backgroundColor: 'transparent',
-  },
-  contentContainer: {
-    flex: 1,
-  },
-  autoContentContainer: {
-    flexShrink: 1,
-  },
-  withPadding: {
-    paddingHorizontal: 16,
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const c = getBottomSheetColors(theme);
+  return StyleSheet.create({
+    modalRoot: {
+      flex: 1,
+    },
+    keyboardContainer: {
+      flex: 1,
+      justifyContent: 'flex-end',
+    },
+    backdrop: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: '#000000',
+    },
+    sheetContainer: {
+      width: '100%',
+      // Lets the fixed-height sheet shrink to fit above the keyboard.
+      flexShrink: 1,
+      backgroundColor: c.background,
+      borderTopLeftRadius: BOTTOM_SHEET_RADIUS,
+      borderTopRightRadius: BOTTOM_SHEET_RADIUS,
+      overflow: 'hidden',
+      ...Platform.select({
+        ios: {
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: -4 },
+          shadowOpacity: 0.1,
+          shadowRadius: 16,
+        },
+        android: {
+          elevation: 14,
+        },
+      }),
+    },
+    handleArea: {
+      width: '100%',
+      alignItems: 'center',
+      backgroundColor: 'transparent',
+    },
+    contentContainer: {
+      flex: 1,
+    },
+    autoContentContainer: {
+      flexShrink: 1,
+    },
+    withPadding: {
+      paddingHorizontal: BOTTOM_SHEET_HORIZONTAL_PADDING,
+    },
+  });
+};

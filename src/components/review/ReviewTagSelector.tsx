@@ -86,6 +86,8 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: radius.pill,
     borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chipUnselected: {
     backgroundColor: colors.bgCard,
@@ -103,6 +105,9 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   },
   chipText: {
     fontSize: fontSize.dataSM,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   chipTextUnselected: {
     fontFamily: fontFamily.jakarta.medium,

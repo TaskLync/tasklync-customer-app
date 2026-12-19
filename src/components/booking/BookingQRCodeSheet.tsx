@@ -286,6 +286,7 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   plateBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
     height: 34,
     paddingHorizontal: 12,
@@ -300,10 +301,14 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 13,
     color: QR_INK,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   primaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
     backgroundColor: colors.buttonPrimary,
     paddingHorizontal: 16,
@@ -318,6 +323,9 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-Bold',
     fontSize: 13.5,
     color: colors.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 
   // Validity
@@ -392,5 +400,8 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 15,
     color: colors.textPrimary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

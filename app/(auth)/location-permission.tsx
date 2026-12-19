@@ -140,9 +140,9 @@ export default function LocationPermissionScreen() {
       <View style={styles.container}>
         {/* Minimalist Central Value Proposition */}
         <View style={styles.centerContent}>
-          {/* Refined Icon Emblem */}
+          {/* Refined Monochrome Icon Emblem */}
           <View style={styles.iconCircle} accessibilityLabel="Location icon">
-            <LocationIcon size={32} color={colors.primaryDark} strokeWidth={2.2} />
+            <LocationIcon size={30} color={colors.textPrimary} strokeWidth={1.9} />
           </View>
 
           {/* Clean, Impactful Heading */}
@@ -241,12 +241,12 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
 
   // Minimalist Icon Emblem
   iconCircle: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: colors.bgHover,
-    borderWidth: 1.5,
-    borderColor: palette.green100,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colors.neutralFill,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 28,
@@ -290,6 +290,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.semiBold,
     fontSize: 14,
     color: colors.textSecondary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 
   // Modals
@@ -364,6 +367,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.semiBold,
     fontSize: 13,
     color: palette.gray700,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   modalSettingsBtn: {
     flex: 1,

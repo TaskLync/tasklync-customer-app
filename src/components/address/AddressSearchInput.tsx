@@ -18,6 +18,8 @@ export interface AddressSearchInputProps {
   isLoading?: boolean | undefined;
   onManualAddressPress?: (() => void) | undefined;
   placeholder?: string | undefined;
+  onFocus?: (() => void) | undefined;
+  onBlur?: (() => void) | undefined;
 }
 
 export const AddressSearchInput: React.FC<AddressSearchInputProps> = ({
@@ -27,6 +29,8 @@ export const AddressSearchInput: React.FC<AddressSearchInputProps> = ({
   isLoading = false,
   onManualAddressPress,
   placeholder = 'Search area, street, or landmark...',
+  onFocus,
+  onBlur,
 }) => {
   const { colors, palette } = useAppTheme();
   const styles = useThemedStyles(createStyles);
@@ -54,6 +58,8 @@ export const AddressSearchInput: React.FC<AddressSearchInputProps> = ({
           style={styles.input}
           value={value}
           onChangeText={onChangeText}
+          onFocus={onFocus}
+          onBlur={onBlur}
           placeholder={placeholder}
           placeholderTextColor={palette.gray400}
           autoCapitalize="words"

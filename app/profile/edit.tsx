@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -12,26 +12,25 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 
 import { BottomSheet } from '../../src/components/layout/BottomSheet';
+import { FloatingLabelInput } from '../../src/components/ui/Input/FloatingLabelInput';
+import {
+  checkoutRadius,
+  checkoutSpace,
+  getCheckoutColors,
+} from '../../src/components/booking/checkout/checkoutTokens';
 import { useCurrentUser, useUpdateProfile, useUploadAvatar, useUpdatePreferences } from '../../src/hooks/useProfile';
 import { useEditProfileForm } from '../../src/hooks/useEditProfileForm';
 import { AvatarUploadRing } from '../../src/components/profile/AvatarUploadRing';
 import { PreferenceToggleRow } from '../../src/components/profile/PreferenceToggleRow';
-import { fontFamily, fontSize, radius, spacing } from '../../src/design';
+import { fontFamily, radius, spacing } from '../../src/design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme/useAppTheme';
 import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
 import { showAlert } from '../../src/components/feedback/AppAlert';
 
-/**
- * EditProfileScreen (Day 35 Edit Profile Flow)
- *
- * Implements Principal-level React Native & UX Architecture:
- * - True field-by-field dirty checking gating the Save action
- * - Real upload progress ring for avatar photo updates
- * - Unsaved changes back-navigation confirmation guard
- * - Immediate auto-persisting segmented preference toggles
- */
 export default function EditProfileScreen() {
-  const { colors } = useAppTheme();
+  const theme = useAppTheme();
+  const { colors } = theme;
+  const c = getCheckoutColors(theme);
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -52,8 +51,6 @@ export default function EditProfileScreen() {
 
   const [avatarUri, setAvatarUri] = useState<string | null>(user?.avatar_url || null);
   const [photoSheetVisible, setPhotoSheetVisible] = useState<boolean>(false);
-  const [nameFocused, setNameFocused] = useState<boolean>(false);
-  const [emailFocused, setEmailFocused] = useState<boolean>(false);
 
   // Unsaved Changes Guard
   const handleBackPress = useCallback(() => {
@@ -131,7 +128,6 @@ export default function EditProfileScreen() {
       const selectedLocalUri = result.assets[0].uri;
       setAvatarUri(selectedLocalUri);
 
-      // Upload with real progress tracking
       const newAvatarUrl = await uploadAvatar(selectedLocalUri);
       setAvatarUri(newAvatarUrl);
     } catch (_err) {
@@ -156,12 +152,11 @@ export default function EditProfileScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <ArrowLeftIcon size={22} color={colors.iconPrimary} />
+            <ArrowLeftIcon size={22} color={c.textPrimary} />
           </TouchableOpacity>
 
           <Text style={styles.headerTitle}>Edit Profile</Text>
 
-          {/* Top Save Action Button */}
           <TouchableOpacity
             activeOpacity={0.8}
             style={[
@@ -174,7 +169,7 @@ export default function EditProfileScreen() {
             accessibilityLabel="Save Profile Changes"
           >
             {isUpdating ? (
-              <ActivityIndicator size="small" color={colors.textOnGreen} />
+              <ActivityIndicator size="small" color={c.onAccent} />
             ) : (
               <Text
                 style={[
@@ -192,18 +187,18 @@ export default function EditProfileScreen() {
           style={styles.scrollView}
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingBottom: insets.bottom + 40 },
+            { paddingBottom: Math.max(insets.bottom, 20) + 24 },
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* 1. Avatar Ring Section */}
+          {/* 1. Avatar Section */}
           <View style={styles.avatarSection}>
             <AvatarUploadRing
               imageUri={avatarUri || user?.avatar_url}
               name={name || user?.name}
               progress={uploadProgress}
-              size={96}
+              size={92}
               showEditBadge={!isUploading}
               onPress={() => setPhotoSheetVisible(true)}
             />
@@ -212,96 +207,89 @@ export default function EditProfileScreen() {
             </Text>
           </View>
 
-          {/* 2. Personal Information Card */}
-          <View style={styles.card}>
-            <Text style={styles.cardHeading}>Personal Information</Text>
+          {/* 2. Personal Information Section (Floating-Label Inputs) */}
+          <View style={styles.sectionBlock}>
+            <Text style={styles.sectionLabel} accessibilityRole="header">
+              Personal information
+            </Text>
 
-            {/* Name Input */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Full Name</Text>
-              <TextInput
-                style={[
-                  styles.textInput,
-                  nameFocused && styles.textInputFocused,
-                ]}
-                placeholder="Enter your full name"
-                placeholderTextColor={colors.placeholder}
+            <View style={styles.formCard}>
+              {/* Full Name Floating-Label Input */}
+              <FloatingLabelInput
+                label="Full Name"
                 value={name}
                 onChangeText={setName}
-                onFocus={() => setNameFocused(true)}
-                onBlur={() => setNameFocused(false)}
                 autoCapitalize="words"
-                accessibilityLabel="Full Name input"
+                surfaceBackgroundColor={c.surface}
+                accessibilityLabel="Full Name"
               />
-            </View>
 
-            {/* Disabled Phone Display */}
-            <View style={styles.inputGroup}>
-              <View style={styles.labelWithLock}>
-                <Text style={styles.inputLabel}>Phone Number</Text>
-                <LockIcon size={12} color={colors.iconSecondary} />
+              {/* Phone Number (Floating Notch Border — Verified & Read-Only) */}
+              <View style={styles.phoneFieldWrap}>
+                <View style={styles.phoneFieldBox}>
+                  <View style={styles.phoneLabelNotch}>
+                    <Text style={styles.phoneLabelText} numberOfLines={1}>
+                      Phone Number
+                    </Text>
+                  </View>
+                  <Text style={styles.phoneValueText} numberOfLines={1}>
+                    {user?.phone || '+92 300 0000000'}
+                  </Text>
+                  <LockIcon size={15} color={c.textTertiary} strokeWidth={1.9} />
+                </View>
+                <Text style={styles.fieldNote}>
+                  Verified and linked to account security.
+                </Text>
               </View>
-              <View style={styles.disabledInput}>
-                <Text style={styles.disabledInputText}>{user?.phone || '+92 300 0000000'}</Text>
-              </View>
-              <Text style={styles.fieldNote}>
-                Verified and linked to account security.
-              </Text>
-            </View>
 
-            {/* Optional Email Input */}
-            <View style={[styles.inputGroup, { marginBottom: 0 }]}>
-              <Text style={styles.inputLabel}>Email Address (Optional)</Text>
-              <TextInput
-                style={[
-                  styles.textInput,
-                  emailFocused && styles.textInputFocused,
-                ]}
-                placeholder="name@example.com"
-                placeholderTextColor={colors.placeholder}
+              {/* Email Address Floating-Label Input */}
+              <FloatingLabelInput
+                label="Email Address (Optional)"
                 value={email}
                 onChangeText={setEmail}
-                onFocus={() => setEmailFocused(true)}
-                onBlur={() => setEmailFocused(false)}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
-                accessibilityLabel="Email Address input"
+                surfaceBackgroundColor={c.surface}
+                accessibilityLabel="Email Address (Optional)"
               />
             </View>
           </View>
 
-          {/* 3. Language & Regional Preferences Card */}
-          <View style={styles.card}>
-            <Text style={styles.cardHeading}>Preferences</Text>
+          {/* 3. Redesigned Preferences Section */}
+          <View style={styles.sectionBlock}>
+            <Text style={styles.sectionLabel} accessibilityRole="header">
+              Preferences
+            </Text>
 
-            {/* Language Toggle */}
-            <PreferenceToggleRow
-              label="Display language"
-              subtitle="Select your preferred app language"
-              options={[
-                { label: 'English', value: 'en' },
-                { label: 'اردو', value: 'ur' },
-              ]}
-              selectedValue={user?.preferred_language || 'en'}
-              onSelect={(val) => updatePreferences({ preferred_language: val as any })}
-            />
+            <View style={styles.preferencesCard}>
+              <PreferenceToggleRow
+                label="Display language"
+                subtitle="App interface language"
+                options={[
+                  { label: 'English', value: 'en' },
+                  { label: 'اردو', value: 'ur' },
+                ]}
+                selectedValue={user?.preferred_language || 'en'}
+                onSelect={(val) => updatePreferences({ preferred_language: val as any })}
+              />
 
-            {/* Currency Toggle */}
-            <PreferenceToggleRow
-              label="Currency"
-              subtitle="Default currency for estimates & invoices"
-              options={[
-                { label: 'PKR (Rs)', value: 'PKR' },
-                { label: 'USD ($)', value: 'USD' },
-              ]}
-              selectedValue={user?.preferred_currency || 'PKR'}
-              onSelect={(val) => updatePreferences({ preferred_currency: val as any })}
-            />
+              <PreferenceToggleRow
+                label="Currency"
+                subtitle="Estimates and invoices"
+                options={[
+                  { label: 'PKR', value: 'PKR' },
+                  { label: 'USD', value: 'USD' },
+                ]}
+                selectedValue={user?.preferred_currency || 'PKR'}
+                onSelect={(val) => updatePreferences({ preferred_currency: val as any })}
+                isLast
+              />
+            </View>
           </View>
         </ScrollView>
 
-        {/* Photo Selection ActionSheet */}
+        {/* Photo Selection BottomSheet */}
         <BottomSheet
           visible={photoSheetVisible}
           onClose={() => setPhotoSheetVisible(false)}
@@ -353,191 +341,204 @@ export default function EditProfileScreen() {
   );
 }
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
-  flexOne: {
-    flex: 1,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: colors.bgApp,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 4,
-    backgroundColor: colors.bgCard,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.gray100,
-  },
-  backButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgApp,
-  },
-  headerTitle: {
-    fontFamily: fontFamily.poppins.semiBold,
-    fontSize: fontSize.h4 + 1,
-    color: colors.textPrimary,
-  },
-  saveButton: {
-    paddingHorizontal: spacing.md + 2,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 64,
-  },
-  saveButtonActive: {
-    backgroundColor: colors.buttonPrimary,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  saveButtonDisabled: {
-    backgroundColor: palette.gray100,
-  },
-  saveButtonText: {
-    fontFamily: fontFamily.poppins.semiBold,
-    fontSize: fontSize.body2,
-  },
-  saveTextActive: {
-    color: colors.textOnGreen,
-  },
-  saveTextDisabled: {
-    color: colors.textMuted,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: spacing.md,
-  },
-  avatarSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: spacing.lg,
-    gap: spacing.xs + 2,
-  },
-  avatarHintText: {
-    fontFamily: fontFamily.jakarta.medium,
-    fontSize: fontSize.caption,
-    color: colors.primaryDark,
-  },
-  card: {
-    backgroundColor: colors.bgCard,
-    padding: spacing.md + 2,
-    marginBottom: spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  cardHeading: {
-    fontFamily: fontFamily.poppins.semiBold,
-    fontSize: fontSize.body1 - 0.5,
-    color: colors.textPrimary,
-    marginBottom: spacing.md,
-  },
-  inputGroup: {
-    marginBottom: spacing.md,
-  },
-  labelWithLock: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginBottom: 4,
-  },
-  inputLabel: {
-    fontFamily: fontFamily.jakarta.semiBold,
-    fontSize: fontSize.caption + 0.5,
-    color: colors.textSecondary,
-    marginBottom: 4,
-  },
-  textInput: {
-    height: 48,
-    backgroundColor: colors.bgInput,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-    fontFamily: fontFamily.jakarta.regular,
-    fontSize: fontSize.body2,
-    color: colors.textPrimary,
-  },
-  textInputFocused: {
-    backgroundColor: colors.bgCard,
-    borderColor: colors.buttonPrimary,
-  },
-  disabledInput: {
-    height: 48,
-    backgroundColor: colors.bgInput,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    paddingHorizontal: spacing.md,
-    justifyContent: 'center',
-  },
-  disabledInputText: {
-    fontFamily: fontFamily.jakarta.medium,
-    fontSize: fontSize.body2,
-    color: colors.textMuted,
-  },
-  fieldNote: {
-    fontFamily: fontFamily.jakarta.regular,
-    fontSize: fontSize.nano + 1,
-    color: colors.textMuted,
-    marginTop: 4,
-  },
-  photoSheetContent: {
-    paddingBottom: spacing.lg,
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.md,
-  },
-  sheetTitle: {
-    fontFamily: fontFamily.poppins.semiBold,
-    fontSize: fontSize.h4,
-    color: colors.textPrimary,
-  },
-  sheetCloseBtn: {
-    padding: 4,
-  },
-  sheetOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.gray100,
-  },
-  optionIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.iconSurface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.md,
-  },
-  optionTextCol: {
-    flex: 1,
-  },
-  optionTitle: {
-    fontFamily: fontFamily.jakarta.semiBold,
-    fontSize: fontSize.body1 - 1,
-    color: colors.textPrimary,
-    marginBottom: 2,
-  },
-  optionSubtitle: {
-    fontFamily: fontFamily.jakarta.regular,
-    fontSize: fontSize.caption,
-    color: colors.textMuted,
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const { colors, isDark } = theme;
+  const c = getCheckoutColors(theme);
+  const idleBorder = isDark ? colors.border : '#DADFDA';
+
+  return StyleSheet.create({
+    flexOne: {
+      flex: 1,
+    },
+    container: {
+      flex: 1,
+      backgroundColor: c.bg,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: checkoutSpace.lg,
+      paddingVertical: 10,
+      backgroundColor: c.surface,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.border,
+    },
+    backButton: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerTitle: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 17,
+      lineHeight: 22,
+      letterSpacing: -0.3,
+      color: c.textPrimary,
+    },
+    saveButton: {
+      paddingHorizontal: 16,
+      height: 34,
+      borderRadius: radius.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
+      minWidth: 64,
+    },
+    saveButtonActive: {
+      backgroundColor: c.accent,
+    },
+    saveButtonDisabled: {
+      backgroundColor: c.disabledBg,
+    },
+    saveButtonText: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 13.5,
+      textAlign: 'center',
+      includeFontPadding: false,
+    },
+    saveTextActive: {
+      color: c.onAccent,
+    },
+    saveTextDisabled: {
+      color: c.disabledText,
+    },
+    scrollView: {
+      flex: 1,
+    },
+    scrollContent: {
+      paddingHorizontal: checkoutSpace.xl,
+      paddingTop: checkoutSpace.lg,
+      gap: checkoutSpace.xl,
+    },
+    avatarSection: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: checkoutSpace.sm,
+      gap: checkoutSpace.sm,
+    },
+    avatarHintText: {
+      fontFamily: fontFamily.inter.medium,
+      fontSize: 13,
+      color: c.textSecondary,
+    },
+    sectionBlock: {
+      gap: checkoutSpace.sm,
+    },
+    sectionLabel: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 13,
+      lineHeight: 18,
+      color: c.textSecondary,
+    },
+    formCard: {
+      backgroundColor: c.surface,
+      borderRadius: checkoutRadius.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      padding: checkoutSpace.lg,
+      gap: checkoutSpace.lg,
+    },
+    phoneFieldWrap: {
+      paddingTop: 6,
+    },
+    phoneFieldBox: {
+      height: 54,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: idleBorder,
+      backgroundColor: c.surface,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      position: 'relative',
+      gap: 10,
+    },
+    phoneLabelNotch: {
+      position: 'absolute',
+      top: -9,
+      left: 10,
+      paddingHorizontal: 5,
+      backgroundColor: c.surface,
+      zIndex: 2,
+    },
+    phoneLabelText: {
+      fontFamily: fontFamily.inter.regular,
+      fontSize: 12.5,
+      lineHeight: 16,
+      color: c.textSecondary,
+      includeFontPadding: false,
+    },
+    phoneValueText: {
+      flex: 1,
+      fontFamily: fontFamily.inter.medium,
+      fontSize: 16,
+      color: c.textSecondary,
+      fontVariant: ['tabular-nums'],
+    },
+    fieldNote: {
+      fontFamily: fontFamily.inter.regular,
+      fontSize: 12,
+      lineHeight: 16,
+      color: c.textTertiary,
+      marginTop: 6,
+      marginLeft: 4,
+    },
+    preferencesCard: {
+      backgroundColor: c.surface,
+      borderRadius: checkoutRadius.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      overflow: 'hidden',
+    },
+    photoSheetContent: {
+      paddingBottom: spacing.md,
+    },
+    sheetHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: spacing.md,
+    },
+    sheetTitle: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 18,
+      color: c.textPrimary,
+    },
+    sheetCloseBtn: {
+      padding: 4,
+    },
+    sheetOption: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: spacing.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.border,
+    },
+    optionIconCircle: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: c.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: spacing.md,
+    },
+    optionTextCol: {
+      flex: 1,
+    },
+    optionTitle: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 15,
+      color: c.textPrimary,
+      marginBottom: 2,
+    },
+    optionSubtitle: {
+      fontFamily: fontFamily.inter.regular,
+      fontSize: 13,
+      color: c.textSecondary,
+    },
+  });
+};

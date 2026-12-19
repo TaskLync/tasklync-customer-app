@@ -510,6 +510,9 @@ const createStyles = ({ colors, palette }: AppTheme) =>
       fontFamily: typography.fontFamily.jakarta.medium,
       fontSize: 14,
       color: colors.textSecondary,
+      textAlign: 'center',
+      textAlignVertical: 'center',
+      includeFontPadding: false,
     },
     pillTextSelected: {
       fontFamily: typography.fontFamily.jakarta.semiBold,

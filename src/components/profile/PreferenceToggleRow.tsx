@@ -1,6 +1,11 @@
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { fontFamily, fontSize, radius, spacing } from '../../design';
+import { fontFamily } from '../../design';
 import { useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
+import {
+  checkoutRadius,
+  checkoutSpace,
+  getCheckoutColors,
+} from '../booking/checkout/checkoutTokens';
 
 export interface PreferenceOption<T extends string = string> {
   label: string;
@@ -14,15 +19,12 @@ export interface PreferenceToggleRowProps<T extends string = string> {
   selectedValue: T;
   onSelect: (value: T) => void;
   disabled?: boolean;
+  /** Hides the bottom hairline divider for the last row in a grouped card. */
+  isLast?: boolean;
 }
 
 /**
- * PreferenceToggleRow Component (Day 35)
- *
- * Implements Reusable Segmented Toggle:
- * - 150ms visual transition matching Day 34 radio standards
- * - Selection haptic tick on change
- * - Reusable across language, currency, and future units
+ * Refined iOS/Uber-style preference row with a clean, neutral segmented pill control.
  */
 export function PreferenceToggleRow<T extends string = string>({
   label,
@@ -31,37 +33,45 @@ export function PreferenceToggleRow<T extends string = string>({
   selectedValue,
   onSelect,
   disabled = false,
+  isLast = false,
 }: PreferenceToggleRowProps<T>) {
   const styles = useThemedStyles(createStyles);
+
   const handleSelect = (val: T) => {
     if (disabled || selectedValue === val) return;
     onSelect(val);
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, !isLast && styles.rowDivider]}>
       <View style={styles.textCol}>
-        <Text style={styles.label}>{label}</Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        <Text style={styles.label} numberOfLines={1}>
+          {label}
+        </Text>
+        {subtitle ? (
+          <Text style={styles.subtitle} numberOfLines={2}>
+            {subtitle}
+          </Text>
+        ) : null}
       </View>
 
-      {/* Segmented Control Pill */}
-      <View style={styles.segmentContainer}>
+      <View style={styles.segmentTrack} accessibilityRole="radiogroup">
         {options.map((opt) => {
           const isSelected = selectedValue === opt.value;
           return (
             <TouchableOpacity
               key={opt.value}
-              activeOpacity={0.8}
+              activeOpacity={0.78}
               style={[styles.segmentBtn, isSelected && styles.segmentBtnActive]}
               onPress={() => handleSelect(opt.value)}
               disabled={disabled}
-              accessibilityRole="button"
+              accessibilityRole="radio"
               accessibilityState={{ selected: isSelected }}
               accessibilityLabel={`${label}: ${opt.label}`}
             >
               <Text
                 style={[styles.segmentText, isSelected && styles.segmentTextActive]}
+                numberOfLines={1}
               >
                 {opt.label}
               </Text>
@@ -73,56 +83,70 @@ export function PreferenceToggleRow<T extends string = string>({
   );
 }
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: spacing.sm + 2,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.gray100,
-  },
-  textCol: {
-    flex: 1,
-    paddingRight: spacing.md,
-  },
-  label: {
-    fontFamily: fontFamily.jakarta.semiBold,
-    fontSize: fontSize.body2,
-    color: colors.textPrimary,
-  },
-  subtitle: {
-    fontFamily: fontFamily.jakarta.regular,
-    fontSize: fontSize.caption,
-    color: colors.textMuted,
-    marginTop: 1,
-  },
-  segmentContainer: {
-    flexDirection: 'row',
-    backgroundColor: palette.gray100,
-    borderRadius: radius.pill,
-    padding: 3,
-  },
-  segmentBtn: {
-    paddingHorizontal: spacing.sm + 4,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-  },
-  segmentBtnActive: {
-    backgroundColor: colors.bgCard,
-    shadowColor: palette.black,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  segmentText: {
-    fontFamily: fontFamily.jakarta.medium,
-    fontSize: fontSize.caption,
-    color: colors.textSecondary,
-  },
-  segmentTextActive: {
-    fontFamily: fontFamily.jakarta.semiBold,
-    color: colors.primaryDark,
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const c = getCheckoutColors(theme);
+  return StyleSheet.create({
+    container: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: checkoutSpace.lg,
+      paddingVertical: checkoutSpace.md + 2,
+      gap: checkoutSpace.md,
+    },
+    rowDivider: {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.border,
+    },
+    textCol: {
+      flex: 1,
+      minWidth: 0,
+    },
+    label: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 15,
+      lineHeight: 20,
+      color: c.textPrimary,
+    },
+    subtitle: {
+      fontFamily: fontFamily.inter.regular,
+      fontSize: 12.5,
+      lineHeight: 17,
+      color: c.textSecondary,
+      marginTop: 2,
+    },
+    segmentTrack: {
+      flexDirection: 'row',
+      backgroundColor: c.bg,
+      borderRadius: checkoutRadius.sm + 2,
+      padding: 3,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.border,
+      flexShrink: 0,
+    },
+    segmentBtn: {
+      minWidth: 58,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: checkoutRadius.sm - 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    segmentBtnActive: {
+      backgroundColor: c.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.border,
+    },
+    segmentText: {
+      fontFamily: fontFamily.inter.medium,
+      fontSize: 12.5,
+      lineHeight: 16,
+      color: c.textSecondary,
+      includeFontPadding: false,
+    },
+    segmentTextActive: {
+      fontFamily: fontFamily.inter.semiBold,
+      color: c.textPrimary,
+    },
+  });
+};

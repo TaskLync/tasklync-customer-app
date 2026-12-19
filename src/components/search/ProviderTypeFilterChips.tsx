@@ -108,6 +108,7 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -125,6 +126,9 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-Medium',
     fontSize: 12,
     color: colors.textSecondary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   chipTextSelected: {
     fontFamily: 'PlusJakartaSans-SemiBold',

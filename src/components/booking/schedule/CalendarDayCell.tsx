@@ -8,6 +8,7 @@ import Animated, {
 import { CalendarDayItem } from '../../../hooks/useCalendarMonth';
 import { fontFamily } from '../../../design';
 import { useThemedStyles, type AppTheme } from '../../../theme/useAppTheme';
+import { getCheckoutColors } from '../checkout/checkoutTokens';
 
 export interface CalendarDayCellProps {
   dayItem: CalendarDayItem;
@@ -81,62 +82,66 @@ export const CalendarDayCell: React.FC<CalendarDayCellProps> = ({
   );
 };
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
-  outerContainer: {
-    flex: 1,
-    aspectRatio: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 2,
-  },
-  cellBase: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  cellIdle: {
-    backgroundColor: 'transparent',
-  },
-  cellToday: {
-    backgroundColor: palette.green50,
-    borderWidth: 1,
-    borderColor: palette.green200,
-  },
-  cellSelected: {
-    backgroundColor: colors.buttonPrimary,
-  },
-  cellDisabled: {
-    backgroundColor: 'transparent',
-    opacity: 0.35,
-  },
-  dayText: {
-    fontFamily: fontFamily.inter.semiBold,
-    fontSize: 14,
-    lineHeight: 18,
-  },
-  textIdle: {
-    color: colors.textPrimary,
-  },
-  textToday: {
-    color: colors.primaryDark,
-    fontFamily: fontFamily.inter.bold,
-  },
-  textSelected: {
-    color: palette.pureWhite,
-    fontFamily: fontFamily.inter.bold,
-  },
-  textDisabled: {
-    color: palette.gray300,
-  },
-  todayUnderline: {
-    position: 'absolute',
-    bottom: 4,
-    width: 12,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: colors.buttonPrimary,
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const c = getCheckoutColors(theme);
+  return StyleSheet.create({
+    outerContainer: {
+      flex: 1,
+      aspectRatio: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 2,
+    },
+    cellBase: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      alignItems: 'center',
+      justifyContent: 'center',
+      position: 'relative',
+    },
+    cellIdle: {
+      backgroundColor: 'transparent',
+    },
+    cellToday: {
+      backgroundColor: c.surfaceMuted,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    cellSelected: {
+      backgroundColor: c.textPrimary,
+    },
+    cellDisabled: {
+      backgroundColor: 'transparent',
+      opacity: 0.35,
+    },
+    dayText: {
+      fontFamily: fontFamily.inter.medium,
+      fontSize: 14,
+      lineHeight: 18,
+      fontVariant: ['tabular-nums'],
+    },
+    textIdle: {
+      color: c.textPrimary,
+    },
+    textToday: {
+      color: c.textPrimary,
+      fontFamily: fontFamily.inter.semiBold,
+    },
+    textSelected: {
+      color: c.surface,
+      fontFamily: fontFamily.inter.semiBold,
+    },
+    textDisabled: {
+      color: c.textTertiary,
+    },
+    todayUnderline: {
+      position: 'absolute',
+      bottom: 5,
+      width: 10,
+      height: 2,
+      borderRadius: 1,
+      backgroundColor: c.textPrimary,
+    },
+  });
+};

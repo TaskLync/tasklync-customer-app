@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { fontFamily } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
+import { checkoutRadius, checkoutSpace, getCheckoutColors } from './checkout/checkoutTokens';
 
 export interface BookingFooterCTAProps {
   label: string;
@@ -115,88 +116,90 @@ export const BookingFooterCTA: React.FC<BookingFooterCTAProps> = ({
   );
 };
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
-  container: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: palette.white,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 24,
-    zIndex: 100,
-  },
-  inline: {
-    position: 'relative',
-    zIndex: 0,
-  },
-  innerContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  summaryContainer: {
-    flex: 1,
-    marginRight: 12,
-  },
-  summaryLabel: {
-    fontFamily: fontFamily.jakarta.semiBold,
-    fontSize: 10,
-    color: colors.textMuted,
-    letterSpacing: 0.5,
-  },
-  summaryValue: {
-    fontFamily: fontFamily.inter.bold,
-    fontSize: 15,
-    color: colors.textPrimary,
-    letterSpacing: -0.2,
-  },
-  captionText: {
-    fontFamily: fontFamily.jakarta.medium,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.textMuted,
-  },
-  summaryValueLarge: {
-    fontFamily: fontFamily.inter.semiBold,
-    fontSize: 18,
-    lineHeight: 24,
-    letterSpacing: -0.3,
-  },
-  button: {
-    paddingVertical: 14,
-    paddingHorizontal: 22,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 164,
-    minHeight: 52,
-  },
-  fullWidthButton: {
-    flex: 1,
-  },
-  buttonEnabled: {
-    backgroundColor: colors.buttonPrimary,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  buttonDisabled: {
-    backgroundColor: palette.gray100,
-  },
-  buttonText: {
-    fontFamily: fontFamily.poppins.semiBold,
-    fontSize: 15,
-  },
-  textEnabled: {
-    color: palette.pureWhite,
-  },
-  textDisabled: {
-    color: palette.gray400,
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const c = getCheckoutColors(theme);
+  return StyleSheet.create({
+    container: {
+      position: 'absolute',
+      bottom: 0,
+      left: 0,
+      right: 0,
+      backgroundColor: c.surface,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.border,
+      paddingHorizontal: checkoutSpace.xl,
+      paddingTop: checkoutSpace.md,
+      paddingBottom: checkoutSpace.xxl,
+      zIndex: 100,
+    },
+    inline: {
+      position: 'relative',
+      zIndex: 0,
+    },
+    innerContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    summaryContainer: {
+      flex: 1,
+      marginRight: checkoutSpace.md,
+    },
+    summaryLabel: {
+      fontFamily: fontFamily.inter.medium,
+      fontSize: 12,
+      color: c.textTertiary,
+    },
+    summaryValue: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 15,
+      color: c.textPrimary,
+      letterSpacing: -0.2,
+      fontVariant: ['tabular-nums'],
+    },
+    captionText: {
+      fontFamily: fontFamily.inter.medium,
+      fontSize: 12,
+      lineHeight: 16,
+      color: c.textSecondary,
+    },
+    summaryValueLarge: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 18,
+      lineHeight: 24,
+      letterSpacing: -0.3,
+      fontVariant: ['tabular-nums'],
+    },
+    button: {
+      paddingHorizontal: checkoutSpace.xl + 2,
+      borderRadius: checkoutRadius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+      minWidth: 168,
+      minHeight: 50,
+    },
+    fullWidthButton: {
+      flex: 1,
+    },
+    buttonEnabled: {
+      backgroundColor: c.accent,
+    },
+    buttonDisabled: {
+      backgroundColor: c.disabledBg,
+    },
+    buttonText: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 15,
+      lineHeight: 20,
+      textAlign: 'center',
+      textAlignVertical: 'center',
+      includeFontPadding: false,
+    },
+    textEnabled: {
+      color: c.onAccent,
+    },
+    textDisabled: {
+      color: c.disabledText,
+    },
+  });
+};

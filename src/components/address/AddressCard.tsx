@@ -3,8 +3,13 @@ import { CheckIcon } from '../ui/Icon/icons';
 import { Address } from '../../types/address.types';
 import { labelToIcon } from '../../utils/address';
 import { DefaultAddressBadge } from './DefaultAddressBadge';
-import { fontFamily, fontSize } from '../../design';
+import { fontFamily } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
+import {
+  checkoutRadius,
+  checkoutSpace,
+  getCheckoutColors,
+} from '../booking/checkout/checkoutTokens';
 
 export interface AddressCardProps {
   address: Address;
@@ -21,7 +26,8 @@ export const AddressCard: React.FC<AddressCardProps> = ({
   isSelected,
   onSelect,
 }) => {
-  const { colors, palette } = useAppTheme();
+  const theme = useAppTheme();
+  const c = getCheckoutColors(theme);
   const styles = useThemedStyles(createStyles);
   const { label, custom_label, address_line, city, is_default } = address as any;
   const displayLabel = custom_label || label || 'Address';
@@ -56,7 +62,7 @@ export const AddressCard: React.FC<AddressCardProps> = ({
       delayLongPress={400}
       style={({ pressed }) => [
         styles.card,
-        isSelectionMode && isSelected ? styles.cardSelected : styles.cardUnselected,
+        isSelectionMode && isSelected && styles.cardSelected,
         pressed && styles.cardPressed,
       ]}
       accessibilityRole={isSelectionMode ? 'radio' : 'button'}
@@ -69,21 +75,21 @@ export const AddressCard: React.FC<AddressCardProps> = ({
       }
     >
       <View style={styles.contentRow}>
-        {/* Left: 40px Icon Circle with Tinted Background */}
+        {/* Left: Neutral icon container */}
         <View
           style={[
             styles.iconCircle,
-            isSelectionMode && isSelected ? styles.iconCircleSelected : styles.iconCircleUnselected,
+            isSelectionMode && isSelected && styles.iconCircleSelected,
           ]}
         >
           <IconComponent
-            size={20}
-            color={isSelectionMode && isSelected ? colors.primaryDark : colors.iconPrimary}
-            strokeWidth={2.2}
+            size={18}
+            color={isSelectionMode && isSelected ? c.surface : c.textSecondary}
+            strokeWidth={1.9}
           />
         </View>
 
-        {/* Middle: 2-Line Text Block */}
+        {/* Middle: Label + multiline address */}
         <View style={styles.textContainer}>
           <Text
             style={styles.labelTitle}
@@ -94,7 +100,7 @@ export const AddressCard: React.FC<AddressCardProps> = ({
           </Text>
           <Text
             style={styles.addressSubtitle}
-            numberOfLines={1}
+            numberOfLines={2}
             ellipsizeMode="tail"
             maxFontSizeMultiplier={1.3}
           >
@@ -102,7 +108,7 @@ export const AddressCard: React.FC<AddressCardProps> = ({
           </Text>
         </View>
 
-        {/* Right Section */}
+        {/* Right: Selection indicator or Default badge */}
         {isSelectionMode ? (
           <View
             style={[
@@ -110,7 +116,7 @@ export const AddressCard: React.FC<AddressCardProps> = ({
               isSelected ? styles.radioOuterSelected : styles.radioOuterUnselected,
             ]}
           >
-            {isSelected && <CheckIcon size={12} color={palette.pureWhite} strokeWidth={3} />}
+            {isSelected ? <CheckIcon size={12} color={c.surface} strokeWidth={3} /> : null}
           </View>
         ) : (
           <View style={styles.rightContainer}>
@@ -122,83 +128,84 @@ export const AddressCard: React.FC<AddressCardProps> = ({
   );
 };
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
-  card: {
-    minHeight: 68,
-    paddingVertical: 14,
-    backgroundColor: palette.white,
-    justifyContent: 'center',
-  },
-  cardUnselected: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  cardSelected: {
-    backgroundColor: colors.primaryTint,
-    marginHorizontal: -12,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-  },
-  cardPressed: {
-    backgroundColor: colors.bgSection,
-  },
-  contentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  iconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  iconCircleUnselected: {
-    backgroundColor: colors.bgSection,
-  },
-  iconCircleSelected: {
-    backgroundColor: palette.green100,
-  },
-  textContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  labelTitle: {
-    fontFamily: fontFamily.jakarta.semiBold,
-    fontSize: 15,
-    lineHeight: 20,
-    color: colors.textPrimary,
-  },
-  addressSubtitle: {
-    fontFamily: fontFamily.jakarta.regular,
-    fontSize: fontSize.body2,
-    lineHeight: 18,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  rightContainer: {
-    minWidth: 54,
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-  },
-  emptyBadgeSpacer: {
-    width: 1,
-    height: 1,
-  },
-  radioOuter: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioOuterUnselected: {
-    borderWidth: 2,
-    borderColor: palette.gray300,
-  },
-  radioOuterSelected: {
-    backgroundColor: colors.buttonPrimary,
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const c = getCheckoutColors(theme);
+  return StyleSheet.create({
+    card: {
+      minHeight: 72,
+      paddingHorizontal: checkoutSpace.lg,
+      paddingVertical: checkoutSpace.md + 2,
+      backgroundColor: c.surface,
+      borderRadius: checkoutRadius.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      marginBottom: checkoutSpace.sm + 2,
+      justifyContent: 'center',
+    },
+    cardSelected: {
+      borderColor: c.textPrimary,
+      borderWidth: 1.4,
+    },
+    cardPressed: {
+      backgroundColor: c.surfaceMuted,
+    },
+    contentRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    iconCircle: {
+      width: 36,
+      height: 36,
+      borderRadius: 10,
+      backgroundColor: c.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: checkoutSpace.md,
+    },
+    iconCircleSelected: {
+      backgroundColor: c.textPrimary,
+    },
+    textContainer: {
+      flex: 1,
+      justifyContent: 'center',
+      marginRight: checkoutSpace.md,
+    },
+    labelTitle: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 15,
+      lineHeight: 20,
+      color: c.textPrimary,
+    },
+    addressSubtitle: {
+      fontFamily: fontFamily.inter.regular,
+      fontSize: 13.5,
+      lineHeight: 19,
+      color: c.textSecondary,
+      marginTop: 2,
+    },
+    rightContainer: {
+      minWidth: 54,
+      alignItems: 'flex-end',
+      justifyContent: 'center',
+    },
+    emptyBadgeSpacer: {
+      width: 1,
+      height: 1,
+    },
+    radioOuter: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    radioOuterUnselected: {
+      borderWidth: 1.6,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+    radioOuterSelected: {
+      backgroundColor: c.textPrimary,
+    },
+  });
+};

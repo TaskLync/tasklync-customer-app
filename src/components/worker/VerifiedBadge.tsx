@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, View, Text, ViewStyle } from 'react-native';
-import { ShieldCheckIcon } from '../ui/Icon/icons';
+import { VerifiedIcon } from '../ui/Icon/icons';
 import { radius } from '../../design/radius';
 import { typography } from '../../design/typography';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
@@ -26,7 +26,12 @@ export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({
   if (isXs || !showLabel) {
     return (
       <View style={[styles.compactContainer, style]}>
-        <ShieldCheckIcon size={iconSize} color={colors.primary} />
+        <VerifiedIcon
+          size={isXs ? 14 : 15}
+          color={colors.pureWhite}
+          fill={colors.primaryDark}
+          strokeWidth={2.4}
+        />
       </View>
     );
   }
@@ -39,7 +44,13 @@ export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({
         style,
       ]}
     >
-      <ShieldCheckIcon size={iconSize} color={colors.primaryDark} style={styles.icon} />
+      <VerifiedIcon
+        size={iconSize}
+        color={colors.pureWhite}
+        fill={colors.primaryDark}
+        strokeWidth={2.4}
+        style={styles.icon}
+      />
       <Text style={[styles.text, isMd ? styles.textMd : styles.textSm]}>
         Verified Worker
       </Text>
@@ -51,9 +62,6 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   compactContainer: {
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: colors.lightGreen,
-    borderRadius: radius.pill,
-    padding: 3,
   },
   badgeContainer: {
     flexDirection: 'row',

@@ -173,6 +173,9 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontFamily: typography.fontFamily.jakarta.semiBold,
     fontSize: 15,
     color: colors.textPrimary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   footnote: {
     marginTop: 10,

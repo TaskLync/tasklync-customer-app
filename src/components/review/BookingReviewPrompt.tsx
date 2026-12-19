@@ -141,11 +141,16 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     paddingVertical: 9,
     borderRadius: radius.md,
     marginLeft: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   rateBtnText: {
     fontFamily: fontFamily.jakarta.semiBold,
     color: colors.pureWhite,
     fontSize: fontSize.dataSM,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 
   bannerReviewed: {

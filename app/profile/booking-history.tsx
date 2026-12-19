@@ -229,6 +229,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     height: 48,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.buttonPrimary,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.xl,
@@ -239,5 +240,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.poppins.semiBold,
     fontSize: fontSize.body2 + 1,
     color: colors.textOnGreen,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

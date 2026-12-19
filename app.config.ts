@@ -4,7 +4,9 @@ import { ExpoConfig, ConfigContext } from 'expo/config';
 // bundle id in Google Cloud). Provided by the environment / EAS environment variables — never
 // committed. Geocoding & Places are called through the backend proxy, so the app needs no
 // web-service key (audit LOC-003).
-const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY || process.env.GOOGLE_MAPS_KEY || '';
+// Prefer GOOGLE_MAPS_KEY (Customer App's own EAS secret) so it never accidentally inherits the Worker App's key
+// when both apps share the same Expo project.
+const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_KEY || process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY || '';
 
 // Without this key the Android Google Maps SDK crashes the app natively the moment a map is shown
 // (Add Address). `.env` is git-ignored, so EAS cloud builds do NOT get it: the key must be stored as an

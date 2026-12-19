@@ -232,6 +232,7 @@ export const Chip: React.FC<ChipProps> = ({
 
       <AnimatedText
         style={[
+          styles.label,
           {
             fontFamily: fontStyle,
             fontSize: sizeStyles.fontSize,
@@ -279,6 +280,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 100, // pill
+  },
+  label: {
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   checkmarkContainer: {
     overflow: 'hidden',

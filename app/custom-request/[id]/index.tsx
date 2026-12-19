@@ -603,11 +603,16 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 24,
     borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   retryButtonText: {
     color: colors.pureWhite,
     fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 14,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   backLink: {
     marginTop: 12,
@@ -755,6 +760,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   bannerHighlightCta: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.bgCard,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -767,6 +773,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontSize: 12,
     color: colors.textGreen,
     marginRight: layout.iconGapCompact,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   declineReasonText: {
     fontFamily: 'PlusJakartaSans-Regular',
@@ -963,12 +971,16 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   cancelLinkButton: {
     paddingVertical: 14,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 4,
   },
   cancelLinkText: {
     fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 14,
     color: palette.red500,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   footer: {
     position: 'absolute',
@@ -992,6 +1004,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-Bold',
     fontSize: 15,
     color: colors.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   modalOverlay: {
     flex: 1,
@@ -1040,11 +1055,15 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     borderRadius: 8,
     backgroundColor: colors.bgHover,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   modalDismissBtnText: {
     fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 14,
     color: palette.gray700,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   modalConfirmBtn: {
     flex: 1,
@@ -1052,10 +1071,14 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     borderRadius: 8,
     backgroundColor: palette.red500,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   modalConfirmBtnText: {
     fontFamily: 'PlusJakartaSans-Bold',
     fontSize: 14,
     color: colors.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

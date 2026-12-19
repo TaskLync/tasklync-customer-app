@@ -1,9 +1,11 @@
 import React from 'react';
-import { Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { CalendarDaysIcon, ClockIcon } from '../../ui/Icon/icons';
 import { SummarySectionCard } from './SummarySectionCard';
 import { fontFamily } from '../../../design';
 import { formatPKTDate } from '../../../utils/timezone';
-import { useThemedStyles, type AppTheme } from '../../../theme/useAppTheme';
+import { useAppTheme, useThemedStyles, type AppTheme } from '../../../theme/useAppTheme';
+import { checkoutRadius, checkoutSpace, getCheckoutColors } from '../checkout/checkoutTokens';
 
 export interface SummaryScheduleRowProps {
   selectedDate: string | null;
@@ -14,8 +16,10 @@ export const SummaryScheduleRow: React.FC<SummaryScheduleRowProps> = ({
   selectedDate,
   selectedTimeSlot,
 }) => {
+  const theme = useAppTheme();
+  const c = getCheckoutColors(theme);
   const styles = useThemedStyles(createStyles);
-  // "2026-08-15" -> "Saturday, Aug 15, 2026"
+
   const formattedDate = React.useMemo(() => {
     if (!selectedDate) return 'Not selected';
     return formatPKTDate(`${selectedDate}T12:00:00.000Z`, { weekday: 'long' });
@@ -23,24 +27,66 @@ export const SummaryScheduleRow: React.FC<SummaryScheduleRowProps> = ({
 
   return (
     <SummarySectionCard title="Date & time">
-      <Text style={styles.dateValue}>{formattedDate}</Text>
-      {selectedTimeSlot ? <Text style={styles.timeValue}>{selectedTimeSlot}</Text> : null}
+      <View style={styles.card}>
+        <View style={styles.iconSlot}>
+          <CalendarDaysIcon size={18} color={c.textSecondary} strokeWidth={1.9} />
+        </View>
+        <View style={styles.body}>
+          <Text style={styles.dateValue}>{formattedDate}</Text>
+          {selectedTimeSlot ? (
+            <View style={styles.timeRow}>
+              <ClockIcon size={13} color={c.textTertiary} strokeWidth={1.9} />
+              <Text style={styles.timeValue}>{selectedTimeSlot}</Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
     </SummarySectionCard>
   );
 };
 
-const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
-  dateValue: {
-    fontFamily: fontFamily.jakarta.medium,
-    fontSize: 15,
-    lineHeight: 21,
-    color: colors.textPrimary,
-  },
-  timeValue: {
-    fontFamily: fontFamily.inter.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const c = getCheckoutColors(theme);
+  return StyleSheet.create({
+    card: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: c.surface,
+      borderRadius: checkoutRadius.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      padding: checkoutSpace.lg,
+      gap: checkoutSpace.md,
+    },
+    iconSlot: {
+      width: 36,
+      height: 36,
+      borderRadius: 10,
+      backgroundColor: c.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    body: {
+      flex: 1,
+      minWidth: 0,
+    },
+    dateValue: {
+      fontFamily: fontFamily.inter.medium,
+      fontSize: 15,
+      lineHeight: 21,
+      color: c.textPrimary,
+    },
+    timeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      marginTop: 3,
+    },
+    timeValue: {
+      fontFamily: fontFamily.inter.regular,
+      fontSize: 13.5,
+      lineHeight: 18,
+      color: c.textSecondary,
+    },
+  });
+};

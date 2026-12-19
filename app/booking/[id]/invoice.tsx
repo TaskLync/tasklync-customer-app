@@ -297,11 +297,16 @@ const createStyles = ({ colors }: AppTheme) =>
       paddingVertical: spacing.sm + 2,
       backgroundColor: colors.buttonPrimary,
       borderRadius: radius.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     retryButtonText: {
       fontFamily: fontFamily.poppins.semiBold,
       fontSize: 14,
       color: colors.buttonPrimaryText,
+      textAlign: 'center',
+      textAlignVertical: 'center',
+      includeFontPadding: false,
     },
     // Opaque so the capture host behind it never shows through.
     scrollView: {

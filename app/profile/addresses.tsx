@@ -381,6 +381,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.semiBold,
     fontSize: 12,
     color: colors.primaryDark,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   footer: {
     paddingHorizontal: 16,
@@ -411,6 +414,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
     color: colors.buttonSecondaryText,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   actionSheetContent: {
     paddingBottom: 16,

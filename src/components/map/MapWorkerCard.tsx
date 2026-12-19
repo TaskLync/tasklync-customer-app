@@ -295,5 +295,8 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontFamily: typography.fontFamily.jakarta.semiBold, // Plus Jakarta Sans for button label
     fontSize: typography.fontSize.caption,
     color: colors.textOnGreen,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

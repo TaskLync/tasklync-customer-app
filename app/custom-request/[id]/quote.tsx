@@ -665,6 +665,9 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-Bold',
     fontSize: 15,
     color: colors.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   btnDisabled: {
     opacity: 0.6,
@@ -683,6 +686,9 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 15,
     color: colors.textPrimary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   terminalBar: {
     height: 52,

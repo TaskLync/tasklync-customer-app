@@ -43,21 +43,25 @@ import { formatCategoryName } from '../../src/utils/formatters';
 import { CANONICAL_FALLBACK_UUIDS } from '../../src/utils/uuid';
 import { isGenericWorkerName } from '../../src/services/api/booking.api';
 import { PriceSummaryRows } from '../../src/components/booking/BookingPriceSummary';
-import { DiscountSummaryRow } from '../../src/components/offers/DiscountSummaryRow';
 import { bookingItemDiscount, buildPriceSummaryRows, getBookingSavings } from '../../src/utils/offers';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme/useAppTheme';
 import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
+import {
+  checkoutRadius,
+  checkoutSpace,
+  getCheckoutColors,
+} from '../../src/components/booking/checkout/checkoutTokens';
 import { layout } from '../../src/design/spacing';
 import { showAlert } from '../../src/components/feedback/AppAlert';
 import { toDialableNumber } from '../../src/utils/phoneDial';
 import { AppDialog } from '../../src/components/feedback/AppDialog';
-const WORKER_AVATAR_SIZE = 48;
+const WORKER_AVATAR_SIZE = 50;
 
 // 4 simple milestone steps like Uber / Foodpanda
 const TRACK_STEPS = [
   { key: 'PENDING', label: 'Placed' },
   { key: 'ACCEPTED', label: 'Confirmed' },
-  { key: 'IN_PROGRESS', label: 'In progress' },
+  { key: 'IN_PROGRESS', label: 'In Progress' },
   { key: 'COMPLETED', label: 'Completed' },
 ];
 
@@ -540,10 +544,12 @@ export default function BookingDetailsScreen() {
     switch (currentStatus) {
       case 'PENDING':
         return {
-          title: isCompanyBooking ? 'Waiting for the agency' : 'Finding your worker',
+          title: isCompanyBooking ? 'Waiting for the agency' : 'Waiting for confirmation',
           subtitle: isCompanyBooking
-            ? `${agencyName || 'The agency'} is checking your booking.`
-            : 'We are finding a verified worker near you.',
+            ? `${agencyName || 'The agency'} is reviewing your booking.`
+            : displayWorkerName
+              ? `${displayWorkerName} will confirm your booking shortly.`
+              : "We'll notify you as soon as your booking is confirmed.",
         };
       case 'ACCEPTED':
         return {
@@ -678,19 +684,21 @@ export default function BookingDetailsScreen() {
             />
           )}
 
-          {/* 2. Booking Status & Progress: one card, status first, tracker beneath */}
-          <View style={styles.statusCard}>
-            <View style={[styles.statusBadge, { backgroundColor: statusBadge.bg }]}>
-              <Text style={[styles.statusBadgeText, { color: statusBadge.text }]}>
-                {statusBadge.label}
-              </Text>
-            </View>
+          {/* 2. Booking Status & Progress Card */}
+          <View style={styles.card}>
+            {currentStatus !== 'PENDING' ? (
+              <View style={[styles.statusBadge, { backgroundColor: statusBadge.bg }]}>
+                <Text style={[styles.statusBadgeText, { color: statusBadge.text }]}>
+                  {statusBadge.label}
+                </Text>
+              </View>
+            ) : null}
             <Text style={styles.statusTitle}>{statusInfo.title}</Text>
             <Text style={styles.statusSubtitle}>{statusInfo.subtitle}</Text>
 
             {/* Worker on the way: distance / ETA from the server, or an honest "unavailable" */}
             {currentStatus === 'ACCEPTED' && (trackData || trackError) ? (
-              <Text style={styles.statusSubtitle} accessibilityLiveRegion="polite">
+              <Text style={styles.statusMeta} accessibilityLiveRegion="polite">
                 {trackData?.distance_to_site_m !== undefined
                   ? `Your worker is about ${formatWorkerDistance(trackData.distance_to_site_m)} away${trackData.eta_minutes !== undefined ? ` · about ${trackData.eta_minutes} min (estimate)` : ''}`
                   : 'Live location is not available right now.'}
@@ -699,76 +707,74 @@ export default function BookingDetailsScreen() {
 
             {/* Countdown timer if pending with expiration */}
             {currentStatus === 'PENDING' && booking.expires_at && (
-              <BookingCountdown expiresAt={booking.expires_at} status={currentStatus} />
+              <View style={styles.countdownWrap}>
+                <BookingCountdown expiresAt={booking.expires_at} status={currentStatus} />
+              </View>
             )}
 
-          {/* 3. Milestone Progress Stepper */}
-          {!isTerminal && (
-            <View style={styles.stepperWrap}>
-              <View style={styles.stepperRow}>
-                {TRACK_STEPS.map((step, idx) => {
-                  const isCompletedStatus =
-                    currentStatus === 'COMPLETED' ||
-                    currentStatus === 'AUTO_COMPLETED' ||
-                    currentStatus === 'RESOLVED';
-                  const isDone = activeStepIndex > idx || isCompletedStatus;
-                  const isCurrent = activeStepIndex === idx && !isDone;
-                  const isLast = idx === TRACK_STEPS.length - 1;
+            {/* 3. Milestone Progress Stepper */}
+            {!isTerminal && (
+              <View style={styles.stepperWrap}>
+                <View style={styles.stepperRow}>
+                  {TRACK_STEPS.map((step, idx) => {
+                    const isCompletedStatus =
+                      currentStatus === 'COMPLETED' ||
+                      currentStatus === 'AUTO_COMPLETED' ||
+                      currentStatus === 'RESOLVED';
+                    const isDone = activeStepIndex > idx || isCompletedStatus;
+                    const isCurrent = activeStepIndex === idx && !isDone;
+                    const isLast = idx === TRACK_STEPS.length - 1;
 
-                  return (
-                    <View key={step.key} style={styles.stepColumn}>
-                      <View style={styles.stepVisualContainer}>
-                        {idx > 0 && (
-                          <View
-                            style={[
-                              styles.connectorHalf,
-                              styles.connectorLeft,
-                              (activeStepIndex >= idx || isCompletedStatus) && styles.connectorActive,
-                            ]}
-                          />
-                        )}
-                        {!isLast && (
-                          <View
-                            style={[
-                              styles.connectorHalf,
-                              styles.connectorRight,
-                              (activeStepIndex > idx || isCompletedStatus) && styles.connectorActive,
-                            ]}
-                          />
-                        )}
-                        <View
-                          style={[
-                            styles.nodeCircle,
-                            isDone && styles.nodeCircleDone,
-                            isCurrent && styles.nodeCircleCurrent,
-                          ]}
-                        >
-                          {isDone ? (
-                            <CheckIcon size={11} color={colors.pureWhite} strokeWidth={3} />
-                          ) : isCurrent ? (
-                            <View style={styles.nodeCurrentInner} />
-                          ) : (
-                            <View style={styles.nodeUpcomingInner} />
+                    return (
+                      <View key={step.key} style={styles.stepColumn}>
+                        <View style={styles.stepVisualContainer}>
+                          {idx > 0 && (
+                            <View
+                              style={[
+                                styles.connectorHalf,
+                                styles.connectorLeft,
+                                (activeStepIndex >= idx || isCompletedStatus) && styles.connectorActive,
+                              ]}
+                            />
                           )}
+                          {!isLast && (
+                            <View
+                              style={[
+                                styles.connectorHalf,
+                                styles.connectorRight,
+                                (activeStepIndex > idx || isCompletedStatus) && styles.connectorActive,
+                              ]}
+                            />
+                          )}
+                          <View
+                            style={[
+                              styles.nodeCircle,
+                              isDone && styles.nodeCircleDone,
+                              isCurrent && styles.nodeCircleCurrent,
+                            ]}
+                          >
+                            {isDone ? (
+                              <CheckIcon size={11} color={colors.pureWhite} strokeWidth={3} />
+                            ) : null}
+                          </View>
                         </View>
-                      </View>
 
-                      <Text
-                        style={[
-                          styles.stepLabel,
-                          isDone && styles.stepLabelDone,
-                          isCurrent && styles.stepLabelCurrent,
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {step.label}
-                      </Text>
-                    </View>
-                  );
-                })}
+                        <Text
+                          style={[
+                            styles.stepLabel,
+                            isDone && styles.stepLabelDone,
+                            isCurrent && styles.stepLabelCurrent,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {step.label}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
               </View>
-            </View>
-          )}
+            )}
           </View>
 
           {/* Post-Booking Review Prompt (if finished & eligible) */}
@@ -780,66 +786,75 @@ export default function BookingDetailsScreen() {
             status={currentStatus}
           />
 
-          {/* Booked Service: category is the supporting eyebrow, the service itself is the headline.
-              Custom-request bookings also carry the customer's own words, kept apart from the worker's quote. */}
+          {/* 3. Service Details Card */}
           {(bookedCategory || bookedServices.length > 0 || customRequestDescription) && (
-            <View style={styles.card}>
-              <Text style={styles.sectionHeading} numberOfLines={1}>
-                {bookedCategory || (bookedServices.length > 1 ? 'Booked Services' : 'Booked Service')}
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionLabel} numberOfLines={1} accessibilityRole="header">
+                {bookedServices.length > 1 ? 'Services' : 'Service'}
               </Text>
-
-              {bookedServices.map((svc, idx) => (
-                <View key={svc.key} style={[styles.serviceRow, idx > 0 && styles.serviceRowSpaced]}>
-                  <Text style={styles.serviceName} numberOfLines={2}>
-                    {svc.name}
+              <View style={styles.card}>
+                {bookedCategory ? (
+                  <Text style={styles.serviceCategoryText} numberOfLines={1}>
+                    {bookedCategory}
                   </Text>
-                  {svc.quantity > 1 ? (
-                    <View style={styles.serviceQtyPill}>
-                      <Text style={styles.serviceQtyText}>×{svc.quantity}</Text>
-                    </View>
-                  ) : null}
-                </View>
-              ))}
+                ) : null}
 
-              {customRequestDescription ? (
-                <View style={[styles.customRequestBlock, bookedServices.length === 0 && styles.customRequestBlockFirst]}>
-                  <Text style={styles.customRequestLabel}>Custom Service Request</Text>
-                  <Text style={styles.customRequestText} selectable>
-                    {customRequestDescription}
-                  </Text>
-                </View>
-              ) : null}
+                {bookedServices.map((svc, idx) => (
+                  <View key={svc.key} style={[styles.serviceRow, idx > 0 && styles.serviceRowSpaced]}>
+                    <Text style={styles.serviceName} numberOfLines={2}>
+                      {svc.name}
+                    </Text>
+                    {svc.quantity > 1 ? (
+                      <View style={styles.serviceQtyPill}>
+                        <Text style={styles.serviceQtyText}>×{svc.quantity}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                ))}
+
+                {customRequestDescription ? (
+                  <View style={[styles.customRequestBlock, bookedServices.length === 0 && styles.customRequestBlockFirst]}>
+                    <Text style={styles.customRequestLabel}>Custom service request</Text>
+                    <Text style={styles.customRequestText} selectable>
+                      {customRequestDescription}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
             </View>
           )}
 
           {/* 4. Company Dispatched Technician Card OR Individual Assigned Worker */}
           {isCompanyBooking ? (
-            <DispatchedTechnicianCard
-              companyName={agencyName}
-              technicianName={assignedTechnicianName}
-              technicianPhone={assignedTechnicianPhone}
-              technicianPhoto={assignedTechnicianPhoto}
-              bookingId={booking.id}
-              onContactSupportOffice={() =>
-                router.push({
-                  pathname: `/booking/${booking.id}/chat`,
-                  params: {
-                    workerName: agencyName || 'Agency Support',
-                    companyName: agencyName || undefined,
-                    workerAvatar: booking.provider_avatar_url || displayWorkerAvatar,
-                    workerPhone: displayPhone,
-                    categoryName: displayCategory,
-                    workerId: effectiveWorkerId,
-                    isCompany: 'true',
-                  },
-                } as any)
-              }
-            />
+            <View style={styles.sectionBlock}>
+              <DispatchedTechnicianCard
+                companyName={agencyName}
+                technicianName={assignedTechnicianName}
+                technicianPhone={assignedTechnicianPhone}
+                technicianPhoto={assignedTechnicianPhoto}
+                bookingId={booking.id}
+                onContactSupportOffice={() =>
+                  router.push({
+                    pathname: `/booking/${booking.id}/chat`,
+                    params: {
+                      workerName: agencyName || 'Agency Support',
+                      companyName: agencyName || undefined,
+                      workerAvatar: booking.provider_avatar_url || displayWorkerAvatar,
+                      workerPhone: displayPhone,
+                      categoryName: displayCategory,
+                      workerId: effectiveWorkerId,
+                      isCompany: 'true',
+                    },
+                  } as any)
+                }
+              />
+            </View>
           ) : (
-            <View style={styles.card}>
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionHeading}>Assigned Worker</Text>
-              </View>
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionLabel} accessibilityRole="header">
+                Assigned worker
+              </Text>
+              <View style={styles.card}>
 
               {isProfessionalAssigned ? (
                 <View style={styles.workerRow}>
@@ -925,13 +940,16 @@ export default function BookingDetailsScreen() {
                   </Text>
                 </View>
               )}
+              </View>
             </View>
           )}
 
-          {/* 5. Service Location Section */}
-          <View style={styles.card}>
+          {/* 5. Service Location Card */}
+          <View style={styles.sectionBlock}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionHeading}>Service Location</Text>
+              <Text style={styles.sectionLabel} accessibilityRole="header">
+                Service location
+              </Text>
               {booking.job_site_location && (
                 <Pressable
                   style={({ pressed }) => [styles.mapLink, pressed && styles.mapLinkPressed]}
@@ -941,48 +959,49 @@ export default function BookingDetailsScreen() {
                   accessibilityLabel="View location on Google Maps"
                 >
                   <Text style={styles.mapLinkText}>View on map</Text>
-                  <ExternalLinkIcon size={12} color={colors.iconSecondary} strokeWidth={2} />
+                  <ExternalLinkIcon size={12} color={colors.textSecondary} strokeWidth={2} />
                 </Pressable>
               )}
             </View>
 
-            <View style={styles.locationRow}>
-              <View style={styles.locationIconWrap}>
-                <LocationIcon size={16} color={colors.iconSecondary} strokeWidth={1.9} />
+            <View style={styles.card}>
+              <View style={styles.locationRow}>
+                <View style={styles.locationIconWrap}>
+                  <LocationIcon size={18} color={colors.textPrimary} strokeWidth={1.9} />
+                </View>
+                <Text style={styles.addressText} numberOfLines={4}>
+                  {booking.address_text || 'Address on record'}
+                </Text>
               </View>
-              <Text style={styles.addressText} numberOfLines={4}>
-                {booking.address_text || 'Address on record'}
-              </Text>
             </View>
           </View>
 
-          {/* 6. Payment & Bill Summary */}
-          <View style={styles.card}>
-            <Text style={styles.sectionHeading}>Payment Summary</Text>
+          {/* 6. Payment Summary Card */}
+          <View style={styles.sectionBlock}>
+            <Text style={styles.sectionLabel} accessibilityRole="header">
+              Payment summary
+            </Text>
+            <View style={styles.card}>
 
             {getBookingSavings(booking).hasDiscount ? (
-              <>
-                {/* Discounted booking: figures come from the booking's own snapshot (estimated_total is already discounted). */}
-                <DiscountSummaryRow booking={booking} variant="source" />
-                {/* Original price, the exact coupon / offer, its value and amount, fee: all from the stored snapshot. */}
-                <PriceSummaryRows
-                  compact
-                  rows={buildPriceSummaryRows({
-                    originalAmount: booking.subtotal_before_discount ?? booking.base_price,
-                    baseAmount: booking.base_price,
-                    platformFee: booking.platform_fee,
-                    platformFeePercent: booking.customer_fee_percent,
-                    taxAmount: booking.tax_amount,
-                    taxLabel: booking.tax_label,
-                    taxPercent: booking.tax_percent,
-                    discount: {
-                      name: getBookingSavings(booking).rowLabel,
-                      valueLabel: getBookingSavings(booking).valueLabel,
-                      amount: bookingItemDiscount(booking) || getBookingSavings(booking).amount,
-                    },
-                  })}
-                />
-              </>
+              /* Original price, the exact coupon / offer, its value and amount, fee: all from the stored snapshot. */
+              <PriceSummaryRows
+                compact
+                rows={buildPriceSummaryRows({
+                  originalAmount: booking.subtotal_before_discount ?? booking.base_price,
+                  baseAmount: booking.base_price,
+                  platformFee: booking.platform_fee,
+                  platformFeePercent: booking.customer_fee_percent,
+                  taxAmount: booking.tax_amount,
+                  taxLabel: booking.tax_label,
+                  taxPercent: booking.tax_percent,
+                  discount: {
+                    name: getBookingSavings(booking).rowLabel,
+                    valueLabel: getBookingSavings(booking).valueLabel,
+                    amount: bookingItemDiscount(booking) || getBookingSavings(booking).amount,
+                  },
+                })}
+              />
             ) : (
               /* Service amount = stored total - stored fee - stored tax: the booking's own snapshot, never repriced. */
               <PriceSummaryRows
@@ -1011,7 +1030,7 @@ export default function BookingDetailsScreen() {
 
             <View style={styles.codRow}>
               <View style={styles.codIconWrap}>
-                <CashIcon size={17} color={colors.iconSecondary} strokeWidth={1.9} />
+                <CashIcon size={18} color={colors.textPrimary} strokeWidth={1.9} />
               </View>
               <View style={styles.codTextCol}>
                 <Text style={styles.codTitle}>Cash on Delivery</Text>
@@ -1019,6 +1038,7 @@ export default function BookingDetailsScreen() {
                   Pay directly to your worker after the job is completed.
                 </Text>
               </View>
+            </View>
             </View>
           </View>
 
@@ -1187,17 +1207,20 @@ export default function BookingDetailsScreen() {
  *   Green is reserved for progress, the payable amount and the single primary CTA.
  * Every colour is a theme token, so Dark mode gets its own layered charcoal surfaces automatically.
  */
-const CARD_RADIUS = 16;
-const INSET_RADIUS = 12;
+const CARD_RADIUS = checkoutRadius.card;
+const INSET_RADIUS = checkoutRadius.md;
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
+const createStyles = (theme: AppTheme) => {
+  const { colors, palette } = theme;
+  const c = getCheckoutColors(theme);
+  return StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.bgApp,
+    backgroundColor: c.surface,
   },
   container: {
     flex: 1,
-    backgroundColor: colors.bgApp,
+    backgroundColor: c.bg,
   },
 
   // 1. Navigation header
@@ -1205,11 +1228,11 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.bgApp,
+    paddingHorizontal: checkoutSpace.md,
+    paddingVertical: 10,
+    backgroundColor: c.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+    borderBottomColor: c.border,
   },
   headerBtn: {
     width: 40,
@@ -1224,120 +1247,139 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     marginHorizontal: 8,
   },
   headerTitle: {
-    fontFamily: 'PlusJakartaSans-Bold',
-    fontSize: 16,
-    letterSpacing: -0.2,
-    color: colors.textPrimary,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 17,
+    lineHeight: 22,
+    letterSpacing: -0.3,
+    color: c.textPrimary,
   },
   idButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-    backgroundColor: colors.bgHover,
+    marginTop: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: c.bg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
   },
   idButtonCopied: {
     backgroundColor: colors.primaryTint,
+    borderColor: colors.primaryBorder,
   },
   idRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: layout.iconGapMicro,
+    gap: 5,
   },
   idText: {
     fontFamily: 'Inter-Medium',
-    fontSize: 11,
-    letterSpacing: 0.3,
-    color: colors.textSecondary,
+    fontSize: 11.5,
+    lineHeight: 15,
+    letterSpacing: 0.4,
+    color: c.textSecondary,
+    fontVariant: ['tabular-nums'],
   },
   copiedRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: layout.iconGapMicro,
+    gap: 4,
   },
   idTextCopied: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    fontSize: 11,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 11.5,
+    lineHeight: 15,
     color: colors.textGreen,
   },
 
   // Scroll
   scrollView: {
     flex: 1,
+    backgroundColor: c.bg,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 24,
+    paddingHorizontal: checkoutSpace.xl,
+    paddingTop: checkoutSpace.lg,
+    paddingBottom: checkoutSpace.xxl,
+    gap: checkoutSpace.lg,
   },
 
-  // Shared card + section headings
-  card: {
-    backgroundColor: colors.cardRaised,
-    borderRadius: CARD_RADIUS,
-    padding: 16,
-    marginBottom: 12,
+  // Unified Checkout-style section block & white bordered card
+  sectionBlock: {
+    gap: checkoutSpace.sm,
   },
-  sectionHeading: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    fontSize: 11.5,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.7,
+  card: {
+    backgroundColor: c.surface,
+    borderRadius: CARD_RADIUS,
+    borderWidth: 1,
+    borderColor: c.border,
+    padding: checkoutSpace.lg,
+  },
+  sectionLabel: {
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 13,
+    lineHeight: 18,
+    color: c.textSecondary,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
     gap: 12,
   },
 
-  // 2. Status & progress
-  statusCard: {
+  // 2. Status & horizontal progress tracker
+  statusSection: {
+    paddingHorizontal: 20,
+    paddingTop: 22,
+    paddingBottom: 22,
     backgroundColor: colors.cardRaised,
-    borderRadius: CARD_RADIUS,
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 18,
-    marginBottom: 12,
   },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 100,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
     gap: 6,
     marginBottom: 10,
   },
   statusBadgeText: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
+    fontFamily: 'Inter-SemiBold',
     fontSize: 11.5,
     letterSpacing: 0.1,
   },
   statusTitle: {
-    fontFamily: 'Poppins-SemiBold',
-    fontSize: 19,
-    lineHeight: 25,
-    letterSpacing: -0.3,
+    fontFamily: 'Inter-Bold',
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: -0.4,
     color: colors.textPrimary,
   },
   statusSubtitle: {
-    fontFamily: 'PlusJakartaSans-Regular',
-    fontSize: 13,
+    fontFamily: 'Inter-Regular',
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.neutralInkSecondary,
+    marginTop: 4,
+  },
+  statusMeta: {
+    fontFamily: 'Inter-Medium',
+    fontSize: 13.5,
     lineHeight: 19,
-    color: colors.textSecondary,
-    marginTop: 3,
+    color: colors.textPrimary,
+    marginTop: 8,
+  },
+  countdownWrap: {
+    marginTop: 14,
   },
   stepperWrap: {
-    marginTop: 18,
-    paddingTop: 16,
+    marginTop: 20,
+    paddingTop: 18,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
+    borderTopColor: c.border,
   },
   stepperRow: {
     flexDirection: 'row',
@@ -1351,17 +1393,16 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   },
   stepVisualContainer: {
     width: '100%',
-    height: 18,
+    height: 20,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
   },
   connectorHalf: {
     position: 'absolute',
-    top: 8,
+    top: 9,
     height: 2,
-    borderRadius: 1,
-    backgroundColor: colors.bgHover,
+    backgroundColor: c.border,
   },
   connectorLeft: {
     left: 0,
@@ -1375,10 +1416,10 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     backgroundColor: colors.primaryDark,
   },
   nodeCircle: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.cardRaised,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: c.surface,
     borderWidth: 1.5,
     borderColor: colors.borderStrong,
     alignItems: 'center',
@@ -1386,60 +1427,68 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     zIndex: 2,
   },
   nodeCircleDone: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     backgroundColor: colors.primaryDark,
     borderColor: colors.primaryDark,
+    borderWidth: 0,
   },
   nodeCircleCurrent: {
-    borderColor: colors.primaryDark,
-    borderWidth: 2,
-  },
-  nodeCurrentInner: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
     backgroundColor: colors.primaryDark,
-  },
-  nodeUpcomingInner: {
-    width: 0,
-    height: 0,
+    borderColor: colors.primaryDark,
+    borderWidth: 0,
   },
   stepLabel: {
-    fontFamily: 'PlusJakartaSans-Medium',
-    fontSize: 11,
-    color: colors.textMuted,
+    fontFamily: 'Inter-Regular',
+    fontSize: 11.5,
+    lineHeight: 15,
+    letterSpacing: -0.1,
+    color: c.textTertiary,
     textAlign: 'center',
   },
   stepLabelDone: {
-    color: colors.textSecondary,
+    fontFamily: 'Inter-Medium',
+    color: c.textSecondary,
   },
   stepLabelCurrent: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    color: colors.textPrimary,
+    fontFamily: 'Inter-SemiBold',
+    color: c.textPrimary,
   },
 
-  // 4. Booked service
+  // 3. Service details
+  serviceCategoryText: {
+    fontFamily: 'Inter-Regular',
+    fontSize: 13.5,
+    lineHeight: 18,
+    color: colors.neutralInkSecondary,
+    marginTop: 6,
+  },
   serviceRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 6,
+    marginTop: 4,
     gap: 10,
   },
   serviceRowSpaced: {
-    marginTop: 10,
+    marginTop: 8,
   },
   serviceName: {
     flex: 1,
-    fontFamily: 'PlusJakartaSans-Bold',
-    fontSize: 17,
-    lineHeight: 23,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 18,
+    lineHeight: 24,
     letterSpacing: -0.2,
     color: colors.textPrimary,
   },
   serviceQtyPill: {
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 3,
     borderRadius: 6,
-    backgroundColor: colors.bgHover,
+    backgroundColor: colors.neutralFill,
   },
   serviceQtyText: {
     fontFamily: 'Inter-SemiBold',
@@ -1448,29 +1497,29 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   },
   customRequestBlock: {
     marginTop: 14,
-    padding: 12,
+    padding: 14,
     borderRadius: INSET_RADIUS,
-    backgroundColor: colors.bgHover,
+    backgroundColor: colors.neutralFill,
   },
   customRequestBlockFirst: {
     marginTop: 10,
   },
   customRequestLabel: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
+    fontFamily: 'Inter-SemiBold',
     fontSize: 11,
-    color: colors.textMuted,
+    color: colors.neutralInkSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
     marginBottom: 6,
   },
   customRequestText: {
-    fontFamily: 'PlusJakartaSans-Regular',
+    fontFamily: 'Inter-Regular',
     fontSize: 14,
     lineHeight: 21,
     color: colors.textPrimary,
   },
 
-  // 5. Assigned professional
+  // 4. Assigned worker
   workerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1479,30 +1528,32 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     width: WORKER_AVATAR_SIZE,
     height: WORKER_AVATAR_SIZE,
     borderRadius: WORKER_AVATAR_SIZE / 2,
-    backgroundColor: colors.bgHover,
+    backgroundColor: colors.neutralFill,
   },
   avatarFallback: {
     width: WORKER_AVATAR_SIZE,
     height: WORKER_AVATAR_SIZE,
     borderRadius: WORKER_AVATAR_SIZE / 2,
-    backgroundColor: colors.bgHover,
+    backgroundColor: colors.neutralFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarInitial: {
-    fontFamily: 'PlusJakartaSans-Bold',
+    fontFamily: 'Inter-SemiBold',
     fontSize: 16,
-    color: colors.textSecondary,
+    color: colors.textPrimary,
   },
   workerInfo: {
     flex: 1,
     minWidth: 0,
-    marginLeft: 12,
-    marginRight: 8,
+    marginLeft: 14,
+    marginRight: 10,
   },
   workerName: {
-    fontFamily: 'PlusJakartaSans-Bold',
-    fontSize: 15,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 16,
+    lineHeight: 22,
+    letterSpacing: -0.2,
     color: colors.textPrimary,
   },
   workerMetaRow: {
@@ -1513,63 +1564,67 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   },
   workerCategory: {
     flexShrink: 1,
-    fontFamily: 'PlusJakartaSans-Regular',
-    fontSize: 12.5,
-    color: colors.textSecondary,
+    fontFamily: 'Inter-Regular',
+    fontSize: 13.5,
+    lineHeight: 18,
+    color: colors.neutralInkSecondary,
   },
   metaDot: {
     width: 3,
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: colors.textMuted,
+    backgroundColor: colors.neutralInkTertiary,
     marginHorizontal: 3,
   },
   workerRatingText: {
     fontFamily: 'Inter-SemiBold',
-    fontSize: 12,
+    fontSize: 12.5,
+    lineHeight: 17,
     color: colors.textPrimary,
+    fontVariant: ['tabular-nums'],
   },
   workerReviewCount: {
     fontFamily: 'Inter-Regular',
-    fontSize: 12,
-    color: colors.textMuted,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: colors.neutralInkSecondary,
   },
   workerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   iconActionBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.bgHover,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.neutralFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconActionBtnPressed: {
-    backgroundColor: colors.buttonSecondaryPressed,
+    backgroundColor: colors.neutralFillPressed,
   },
   unassignedBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
+    padding: 14,
     borderRadius: INSET_RADIUS,
-    backgroundColor: colors.bgHover,
-    gap: 8,
+    backgroundColor: colors.neutralFill,
+    gap: 10,
   },
   unassignedText: {
     flex: 1,
-    fontFamily: 'PlusJakartaSans-Regular',
-    fontSize: 13,
-    color: colors.textSecondary,
+    fontFamily: 'Inter-Regular',
+    fontSize: 13.5,
+    color: colors.neutralInkSecondary,
   },
 
-  // 6. Service location
+  // 5. Service location
   mapLink: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: layout.iconGapCompact,
+    gap: 5,
     paddingHorizontal: 8,
     paddingVertical: 4,
     marginVertical: -4,
@@ -1577,23 +1632,23 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     borderRadius: 8,
   },
   mapLinkPressed: {
-    backgroundColor: colors.bgHover,
+    backgroundColor: colors.neutralFill,
   },
   mapLinkText: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    fontSize: 12.5,
+    fontFamily: 'Inter-Medium',
+    fontSize: 13,
     color: colors.textSecondary,
   },
   locationRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
+    alignItems: 'center',
+    gap: 14,
   },
   locationIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: colors.bgHover,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: colors.neutralFill,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -1601,14 +1656,13 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   addressText: {
     flex: 1,
     minWidth: 0,
-    paddingTop: 1,
-    fontFamily: 'PlusJakartaSans-Medium',
-    fontSize: 14,
-    lineHeight: 20,
+    fontFamily: 'Inter-Medium',
+    fontSize: 15,
+    lineHeight: 21,
     color: colors.textPrimary,
   },
 
-  // 7. Payment summary
+  // 6. Payment summary
   billRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1618,31 +1672,31 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   },
   billLabel: {
     flex: 1,
-    fontFamily: 'PlusJakartaSans-Regular',
-    fontSize: 13.5,
-    color: colors.textSecondary,
+    fontFamily: 'Inter-Regular',
+    fontSize: 14,
+    color: colors.neutralInkSecondary,
   },
   billValue: {
     fontFamily: 'Inter-Medium',
-    fontSize: 13.5,
+    fontSize: 14,
     color: colors.textPrimary,
     fontVariant: ['tabular-nums'],
   },
   billDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border,
-    marginTop: 10,
-    marginBottom: 12,
+    marginTop: 12,
+    marginBottom: 14,
   },
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'baseline',
+    alignItems: 'center',
     gap: 12,
   },
   totalLabel: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    fontSize: 15,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 15.5,
     color: colors.textPrimary,
   },
   totalValue: {
@@ -1656,15 +1710,15 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginTop: 14,
-    padding: 12,
+    marginTop: 16,
+    padding: 14,
     borderRadius: INSET_RADIUS,
-    backgroundColor: colors.bgHover,
+    backgroundColor: colors.neutralFill,
   },
   codIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 11,
     backgroundColor: colors.cardRaised,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1675,34 +1729,36 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     minWidth: 0,
   },
   codTitle: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    fontSize: 13.5,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 14,
+    lineHeight: 19,
     color: colors.textPrimary,
   },
   codNote: {
-    fontFamily: 'PlusJakartaSans-Regular',
+    fontFamily: 'Inter-Regular',
     fontSize: 12.5,
-    lineHeight: 17,
-    color: colors.textSecondary,
+    lineHeight: 18,
+    color: colors.neutralInkSecondary,
     marginTop: 2,
   },
 
-  // 8. Bottom actions
+  // 7. Bottom actions
   bottomBar: {
     backgroundColor: colors.cardRaised,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingTop: 12,
+    gap: 10,
   },
   actionColumn: {
-    gap: 8,
+    gap: 10,
   },
   confirmHint: {
-    fontFamily: 'PlusJakartaSans-Medium',
+    fontFamily: 'Inter-Regular',
     fontSize: 12.5,
     lineHeight: 18,
-    color: colors.textSecondary,
+    color: colors.neutralInkSecondary,
     textAlign: 'center',
     paddingHorizontal: 4,
   },
@@ -1713,14 +1769,14 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.buttonPrimary,
     minHeight: 52,
-    borderRadius: 14,
+    borderRadius: 12,
   },
   confirmBtnDisabled: {
     opacity: 0.6,
   },
   actionRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 12,
   },
   primaryBtn: {
     flex: 1,
@@ -1728,15 +1784,18 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: layout.iconGap,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     backgroundColor: colors.buttonPrimary,
-    height: 48,
+    height: 50,
     borderRadius: 12,
   },
   primaryBtnText: {
-    fontFamily: 'PlusJakartaSans-Bold',
-    fontSize: 14,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 14.5,
     color: colors.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   outlineBtn: {
     flex: 1,
@@ -1744,17 +1803,20 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: layout.iconGap,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     backgroundColor: colors.cardRaised,
     borderWidth: 1,
     borderColor: colors.border,
-    height: 48,
+    height: 50,
     borderRadius: 12,
   },
   outlineBtnText: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    fontSize: 14,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 14.5,
     color: colors.textPrimary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   secondaryBtn: {
     alignItems: 'center',
@@ -1762,25 +1824,32 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     backgroundColor: colors.cardRaised,
     borderWidth: 1,
     borderColor: colors.border,
-    height: 48,
+    height: 50,
     borderRadius: 12,
   },
   secondaryBtnPressed: {
-    backgroundColor: colors.bgHover,
+    backgroundColor: colors.neutralFill,
   },
   secondaryBtnText: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    fontSize: 14,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 15,
     color: colors.textPrimary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   textActionBtn: {
     alignItems: 'center',
-    paddingVertical: 4,
+    justifyContent: 'center',
+    paddingVertical: 6,
   },
   textActionBtnText: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    fontSize: 12.5,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 13,
     color: colors.dangerMedium,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 
   // Dispute modal
@@ -1796,25 +1865,25 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     padding: 20,
   },
   modalTitle: {
-    fontFamily: 'PlusJakartaSans-Bold',
+    fontFamily: 'Inter-SemiBold',
     fontSize: 16,
     color: colors.textPrimary,
     marginBottom: 4,
   },
   modalSub: {
-    fontFamily: 'PlusJakartaSans-Regular',
-    fontSize: 12.5,
-    color: colors.textSecondary,
+    fontFamily: 'Inter-Regular',
+    fontSize: 13,
+    color: colors.neutralInkSecondary,
     marginBottom: 12,
   },
   modalInput: {
-    fontFamily: 'PlusJakartaSans-Regular',
-    backgroundColor: colors.bgApp,
+    fontFamily: 'Inter-Regular',
+    backgroundColor: colors.neutralFill,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 10,
     padding: 12,
-    fontSize: 13,
+    fontSize: 14,
     color: colors.textPrimary,
     textAlignVertical: 'top',
   },
@@ -1827,22 +1896,32 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   modalCancel: {
     paddingVertical: 8,
     paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalCancelText: {
-    fontFamily: 'PlusJakartaSans-SemiBold',
+    fontFamily: 'Inter-SemiBold',
     fontSize: 13,
-    color: colors.textSecondary,
+    color: colors.neutralInkSecondary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   modalSubmit: {
     backgroundColor: colors.buttonPrimary,
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalSubmitText: {
-    fontFamily: 'PlusJakartaSans-Bold',
+    fontFamily: 'Inter-SemiBold',
     fontSize: 13,
     color: colors.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 
   // Loading
@@ -1852,9 +1931,10 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     justifyContent: 'center',
   },
   loadingText: {
-    fontFamily: 'PlusJakartaSans-Medium',
-    fontSize: 13,
-    color: colors.textSecondary,
+    fontFamily: 'Inter-Medium',
+    fontSize: 13.5,
+    color: c.textSecondary,
     marginTop: 10,
   },
 });
+};

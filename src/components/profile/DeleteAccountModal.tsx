@@ -14,6 +14,17 @@ import { CloseIcon, DeleteIcon, WarningIcon } from '../ui/Icon/icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fontFamily, fontSize, radius, spacing, shadows } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
+import {
+  BOTTOM_SHEET_HANDLE_BOTTOM_SPACING,
+  BOTTOM_SHEET_HANDLE_HEIGHT,
+  BOTTOM_SHEET_HANDLE_RADIUS,
+  BOTTOM_SHEET_HANDLE_TOP_SPACING,
+  BOTTOM_SHEET_HANDLE_WIDTH,
+  BOTTOM_SHEET_HORIZONTAL_PADDING,
+  BOTTOM_SHEET_OVERLAY_COLOR,
+  BOTTOM_SHEET_RADIUS,
+  getBottomSheetColors,
+} from '../layout/BottomSheet/bottomSheetTokens';
 
 export interface DeleteAccountModalProps {
   visible: boolean;
@@ -73,6 +84,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
             { paddingBottom: insets.bottom > 0 ? insets.bottom + 18 : 28 },
           ]}
         >
+          <View style={styles.handleBar} />
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.iconCircle}>
@@ -154,20 +166,31 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
   );
 };
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
+const createStyles = (theme: AppTheme) => {
+  const { colors, palette } = theme;
+  const sheetColors = getBottomSheetColors(theme);
+  return StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    backgroundColor: BOTTOM_SHEET_OVERLAY_COLOR,
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: colors.bottomSheetBackground,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
+    backgroundColor: sheetColors.background,
+    borderTopLeftRadius: BOTTOM_SHEET_RADIUS,
+    borderTopRightRadius: BOTTOM_SHEET_RADIUS,
+    paddingHorizontal: BOTTOM_SHEET_HORIZONTAL_PADDING,
+    paddingTop: BOTTOM_SHEET_HANDLE_TOP_SPACING,
     paddingBottom: spacing.xl + 12,
     ...shadows.lg,
+  },
+  handleBar: {
+    alignSelf: 'center',
+    width: BOTTOM_SHEET_HANDLE_WIDTH,
+    height: BOTTOM_SHEET_HANDLE_HEIGHT,
+    borderRadius: BOTTOM_SHEET_HANDLE_RADIUS,
+    backgroundColor: sheetColors.handle,
+    marginBottom: BOTTOM_SHEET_HANDLE_BOTTOM_SPACING + 4,
   },
   header: {
     flexDirection: 'row',
@@ -271,6 +294,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.poppins.semiBold,
     fontSize: fontSize.body1 - 1,
     color: palette.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   cancelBtn: {
     height: 50,
@@ -285,5 +311,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.semiBold,
     fontSize: fontSize.body2 + 0.5,
     color: colors.textPrimary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });
+};

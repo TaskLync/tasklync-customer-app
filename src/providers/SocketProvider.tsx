@@ -6,6 +6,7 @@ import { useAuthStore } from '../store/auth.store';
 import { useSocketStore } from '../store/socket.store';
 import { useChatUnreadStore } from '../store/chatUnread.store';
 import { useAppState } from '../hooks/useAppState';
+import { useWorkerRealtimeSync } from '../hooks/useWorkerRealtimeSync';
 
 interface SocketProviderProps {
   children: React.ReactNode;
@@ -23,6 +24,7 @@ interface SocketProviderProps {
  */
 export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
   const accessToken = useAuthStore((state) => state.accessToken);
+  useWorkerRealtimeSync(Boolean(accessToken));
 
   // 1, 2, 3: Connect when token is available, disconnect immediately on logout
   useEffect(() => {

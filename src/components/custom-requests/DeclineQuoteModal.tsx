@@ -15,6 +15,17 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloseIcon } from '../ui/Icon/icons';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
+import {
+  BOTTOM_SHEET_HANDLE_BOTTOM_SPACING,
+  BOTTOM_SHEET_HANDLE_HEIGHT,
+  BOTTOM_SHEET_HANDLE_RADIUS,
+  BOTTOM_SHEET_HANDLE_TOP_SPACING,
+  BOTTOM_SHEET_HANDLE_WIDTH,
+  BOTTOM_SHEET_HORIZONTAL_PADDING,
+  BOTTOM_SHEET_OVERLAY_COLOR,
+  BOTTOM_SHEET_RADIUS,
+  getBottomSheetColors,
+} from '../layout/BottomSheet/bottomSheetTokens';
 
 interface DeclineQuoteModalProps {
   visible: boolean;
@@ -73,6 +84,7 @@ export function DeclineQuoteModal({
             ]}
             onPress={(e) => e.stopPropagation()}
           >
+            <View style={styles.handleBar} />
             <View style={styles.headerRow}>
               <Text style={styles.title}>Decline Quote</Text>
               <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -149,21 +161,33 @@ export function DeclineQuoteModal({
   );
 }
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
+const createStyles = (theme: AppTheme) => {
+  const { colors, palette } = theme;
+  const sheetColors = getBottomSheetColors(theme);
+  return StyleSheet.create({
   keyboardContainer: {
     flex: 1,
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: BOTTOM_SHEET_OVERLAY_COLOR,
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: colors.bottomSheetBackground,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
+    backgroundColor: sheetColors.background,
+    borderTopLeftRadius: BOTTOM_SHEET_RADIUS,
+    borderTopRightRadius: BOTTOM_SHEET_RADIUS,
+    paddingHorizontal: BOTTOM_SHEET_HORIZONTAL_PADDING,
+    paddingTop: BOTTOM_SHEET_HANDLE_TOP_SPACING,
     maxHeight: '88%',
+  },
+  handleBar: {
+    alignSelf: 'center',
+    width: BOTTOM_SHEET_HANDLE_WIDTH,
+    height: BOTTOM_SHEET_HANDLE_HEIGHT,
+    borderRadius: BOTTOM_SHEET_HANDLE_RADIUS,
+    backgroundColor: sheetColors.handle,
+    marginBottom: BOTTOM_SHEET_HANDLE_BOTTOM_SPACING + 4,
   },
   headerRow: {
     flexDirection: 'row',
@@ -252,11 +276,15 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     borderRadius: 10,
     backgroundColor: colors.bgHover,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   cancelButtonText: {
     fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 14,
     color: palette.gray700,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   declineButton: {
     flex: 1.3,
@@ -264,6 +292,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     borderRadius: 10,
     backgroundColor: palette.red500,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   declineButtonDisabled: {
     opacity: 0.6,
@@ -272,5 +301,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-Bold',
     fontSize: 14,
     color: colors.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });
+};

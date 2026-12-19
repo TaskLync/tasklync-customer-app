@@ -332,6 +332,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   primaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
     backgroundColor: colors.buttonPrimary,
     paddingHorizontal: 18,
@@ -345,6 +346,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-Bold',
     fontSize: 14,
     color: colors.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 
   // Validity + actions
@@ -377,6 +381,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   ghostBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
     height: 34,
     paddingHorizontal: 10,
@@ -389,15 +394,22 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 13,
     color: colors.textPrimary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   ghostBtnMutedText: {
     fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 13,
     color: colors.textSecondary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   copyBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
     height: 34,
     paddingHorizontal: 12,
@@ -414,11 +426,15 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 13,
     color: colors.textPrimary,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   copyTextSuccess: {
     fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 13,
     color: colors.textGreen,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 
   // QR alternative
@@ -461,6 +477,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
   qrCta: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: layout.iconGapCompact,
     paddingLeft: 10,
     paddingRight: 6,
@@ -472,5 +489,7 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: 'PlusJakartaSans-SemiBold',
     fontSize: 13,
     color: colors.textPrimary,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

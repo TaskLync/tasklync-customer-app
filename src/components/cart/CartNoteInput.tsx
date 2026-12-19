@@ -1,14 +1,18 @@
 import { FC, useState } from 'react';
-import { StyleSheet, View, Text, TextInput, Pressable, Platform } from 'react-native';
+import { StyleSheet, View, Text, TextInput, Pressable } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { ChevronDownIcon, ChevronUpIcon } from '../ui/Icon/icons';
-import { typography } from '../../design/typography';
-import { springConfig } from '../../design/animations';
+import { fontFamily } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
+import {
+  checkoutRadius,
+  checkoutSpace,
+  getCheckoutColors,
+} from '../booking/checkout/checkoutTokens';
 
 interface CartNoteInputProps {
   value: string;
@@ -19,15 +23,16 @@ export const CartNoteInput: FC<CartNoteInputProps> = ({
   value,
   onChangeText,
 }) => {
-  const { colors } = useAppTheme();
+  const theme = useAppTheme();
+  const c = getCheckoutColors(theme);
   const styles = useThemedStyles(createStyles);
-  const [isExpanded, setIsExpanded] = useState(!!value);
+  const [isExpanded, setIsExpanded] = useState(Boolean(value));
   const opacity = useSharedValue(isExpanded ? 1 : 0);
 
   const toggleExpand = () => {
     const nextState = !isExpanded;
     setIsExpanded(nextState);
-    opacity.value = withSpring(nextState ? 1 : 0, springConfig.default);
+    opacity.value = withTiming(nextState ? 1 : 0, { duration: 160 });
   };
 
   const animatedInputStyle = useAnimatedStyle(() => ({
@@ -37,32 +42,29 @@ export const CartNoteInput: FC<CartNoteInputProps> = ({
   return (
     <View style={styles.card}>
       <Pressable
-        style={styles.headerRow}
+        style={({ pressed }) => [styles.headerRow, pressed && styles.headerPressed]}
         onPress={toggleExpand}
-        hitSlop={6}
+        hitSlop={4}
         accessibilityRole="button"
         accessibilityLabel={isExpanded ? 'Collapse note for worker' : 'Add note for worker'}
       >
-        <View style={styles.leftGroup}>
-          {/* Plus Jakarta Sans text */}
-          <Text style={styles.headerText}>
-            {value ? 'Note for worker' : '+ Add a note for the worker'}
-          </Text>
-        </View>
+        <Text style={styles.headerText}>
+          {value ? 'Note for worker' : 'Add a note for the worker'}
+        </Text>
 
         {isExpanded ? (
-          <ChevronUpIcon size={18} color={colors.iconSecondary} />
+          <ChevronUpIcon size={18} color={c.textTertiary} strokeWidth={2} />
         ) : (
-          <ChevronDownIcon size={18} color={colors.iconSecondary} />
+          <ChevronDownIcon size={18} color={c.textTertiary} strokeWidth={2} />
         )}
       </Pressable>
 
-      {isExpanded && (
+      {isExpanded ? (
         <Animated.View style={[styles.inputContainer, animatedInputStyle]}>
           <TextInput
             style={styles.input}
-            placeholder="E.g., Please bring a long ladder, ring the doorbell twice..."
-            placeholderTextColor={colors.placeholder}
+            placeholder="E.g., ring the doorbell twice, bring a ladder..."
+            placeholderTextColor={c.textTertiary}
             value={value}
             onChangeText={onChangeText}
             multiline
@@ -70,49 +72,52 @@ export const CartNoteInput: FC<CartNoteInputProps> = ({
             textAlignVertical="top"
           />
         </Animated.View>
-      )}
+      ) : null}
     </View>
   );
 };
 
-const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
-  card: {
-    backgroundColor: colors.bgCard,
-    marginHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  leftGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  headerText: {
-    fontFamily: typography.fontFamily.jakarta.medium, // Plus Jakarta Sans
-    fontSize: typography.fontSize.body2,
-    color: colors.textSecondary,
-  },
-  inputContainer: {
-    marginTop: 12,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  input: {
-    fontFamily: typography.fontFamily.jakarta.regular,
-    fontSize: typography.fontSize.body2,
-    color: colors.textPrimary,
-    minHeight: 70,
-    padding: 12,
-    backgroundColor: colors.bgInput,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const c = getCheckoutColors(theme);
+  return StyleSheet.create({
+    card: {
+      backgroundColor: c.surface,
+      borderRadius: checkoutRadius.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      overflow: 'hidden',
+    },
+    headerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: checkoutSpace.lg,
+      paddingVertical: checkoutSpace.md + 2,
+    },
+    headerPressed: {
+      backgroundColor: c.surfaceMuted,
+    },
+    headerText: {
+      fontFamily: fontFamily.inter.medium,
+      fontSize: 15,
+      lineHeight: 20,
+      color: c.textPrimary,
+    },
+    inputContainer: {
+      paddingHorizontal: checkoutSpace.lg,
+      paddingBottom: checkoutSpace.lg,
+    },
+    input: {
+      fontFamily: fontFamily.inter.regular,
+      fontSize: 14,
+      lineHeight: 20,
+      color: c.textPrimary,
+      minHeight: 76,
+      padding: checkoutSpace.md,
+      backgroundColor: c.bg,
+      borderRadius: checkoutRadius.md - 2,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+  });
+};

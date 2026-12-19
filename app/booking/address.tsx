@@ -1,20 +1,21 @@
 import { useEffect, useRef } from 'react';
-import { View, ScrollView, StyleSheet } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
 // Design system
+import { fontFamily } from '../../src/design';
 import { validateServiceArea, SERVICE_UNAVAILABLE_MESSAGE } from '../../src/config/serviceArea.config';
 
 // Store & Hooks
 import { useBookingDraftStore, BookingAddress } from '../../src/store/bookingDraft.store';
 
-// Funnel Primitive & Footer
-import { StepProgress } from '../../src/components/booking/StepProgress';
+// Funnel Primitives
+import { CheckoutHeader } from '../../src/components/booking/checkout/CheckoutHeader';
+import { checkoutSpace, getCheckoutColors } from '../../src/components/booking/checkout/checkoutTokens';
 import { BookingFooterCTA } from '../../src/components/booking/BookingFooterCTA';
 
 // Address Components
-import { AddressHeader } from '../../src/components/address/AddressHeader';
 import { AddressList } from '../../src/components/address/AddressList';
 import { AddNewAddressRow } from '../../src/components/address/AddNewAddressRow';
 import { AddAddressBottomSheet, AddAddressBottomSheetRef } from '../../src/components/address/AddAddressBottomSheet';
@@ -28,7 +29,6 @@ export { RouteErrorBoundary as ErrorBoundary };
 export default function AddressScreen() {
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const addAddressSheetRef = useRef<AddAddressBottomSheetRef>(null);
 
   const { addressId, address, setAddress, hydrate } = useBookingDraftStore();
@@ -57,17 +57,20 @@ export default function AddressScreen() {
   };
 
   const isEnabled = Boolean(addressId || address);
-  const subtext = address ? `${address.label || 'Selected'}: ${address.street}` : 'Select or add a delivery address';
+  const caption = address ? address.label || 'Selected address' : undefined;
+  const subtext = address ? address.street : 'Select or add an address';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <ThemedStatusBar />
       <View style={styles.container}>
-        {/* Screen Header */}
-        <AddressHeader />
-
-        {/* Funnel Step Progress Primitive (Step 3 of 4: Address) */}
-        <StepProgress currentStep={3} />
+        {/* Unified Funnel Header (Step 3 of 4) */}
+        <CheckoutHeader
+          title="Select address"
+          showProgress
+          progressStep={3}
+          totalSteps={4}
+        />
 
         {/* Scrollable Content */}
         <ScrollView
@@ -75,25 +78,27 @@ export default function AddressScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* Saved Addresses List */}
-          <AddressList
-            selectedAddressId={addressId}
-            onSelectAddress={handleSelectAddress}
-          />
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel} accessibilityRole="header">
+              Saved addresses
+            </Text>
+            <AddressList
+              selectedAddressId={addressId}
+              onSelectAddress={handleSelectAddress}
+            />
+          </View>
 
-          {/* Add New Address Button */}
           <AddNewAddressRow onPress={handleOpenAddSheet} />
-
-          {/* Bottom Spacer for Sticky Footer */}
-          <View style={{ height: 112 + insets.bottom }} />
         </ScrollView>
 
         {/* Sticky Continue Footer CTA */}
         <BookingFooterCTA
-          label="Next: review →"
+          label="Continue"
+          caption={caption}
           subtext={subtext}
           enabled={isEnabled}
           onPress={handleContinue}
+          placement="inline"
         />
 
         {/* Add Address Modal Bottom Sheet */}
@@ -106,24 +111,34 @@ export default function AddressScreen() {
   );
 }
 
-const createStyles = ({ palette }: AppTheme) => StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: palette.white,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: palette.white,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 20,
-  },
-  footerSpacer: {
-    height: 120,
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const c = getCheckoutColors(theme);
+  return StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: c.surface,
+    },
+    container: {
+      flex: 1,
+      backgroundColor: c.bg,
+    },
+    scrollView: {
+      flex: 1,
+    },
+    scrollContent: {
+      paddingHorizontal: checkoutSpace.xl,
+      paddingTop: checkoutSpace.lg,
+      paddingBottom: checkoutSpace.xxl,
+      gap: checkoutSpace.lg,
+    },
+    section: {
+      gap: checkoutSpace.sm,
+    },
+    sectionLabel: {
+      fontFamily: fontFamily.inter.semiBold,
+      fontSize: 13,
+      lineHeight: 18,
+      color: c.textSecondary,
+    },
+  });
+};

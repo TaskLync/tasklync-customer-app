@@ -1487,6 +1487,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.bold || 'PlusJakartaSans-Bold',
     fontSize: 15,
     color: palette.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   buttonDisabled: {
     opacity: 0.6,
@@ -1562,11 +1565,15 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     borderRadius: 12,
     backgroundColor: palette.gray100,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   sheetCancelText: {
     fontFamily: fontFamily.jakarta.semiBold || 'PlusJakartaSans-SemiBold',
     fontSize: 14,
     color: palette.gray700,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 
   // Address Sheet Item Rows
@@ -1610,6 +1617,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontSize: 13,
     color: palette.green600,
     marginLeft: 6,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 
   // Native-feeling Calendar Dialog

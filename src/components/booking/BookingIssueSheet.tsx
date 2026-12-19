@@ -5,6 +5,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CalendarClockIcon, CloudOffIcon, UserRemoveIcon } from '../ui/Icon/icons';
 import { fontFamily, fontSize, radius, spacing, shadows } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
+import {
+  BOTTOM_SHEET_HANDLE_HEIGHT,
+  BOTTOM_SHEET_HANDLE_RADIUS,
+  BOTTOM_SHEET_HANDLE_TOP_SPACING,
+  BOTTOM_SHEET_HANDLE_WIDTH,
+  BOTTOM_SHEET_HORIZONTAL_PADDING,
+  BOTTOM_SHEET_OVERLAY_COLOR,
+  BOTTOM_SHEET_RADIUS,
+  getBottomSheetColors,
+} from '../layout/BottomSheet/bottomSheetTokens';
 import type { BookingFailureKind } from '../../utils/availabilityEvents';
 
 export type BookingIssueKind = Exclude<BookingFailureKind, 'other'>;
@@ -142,29 +152,32 @@ export const BookingIssueSheet: React.FC<BookingIssueSheetProps> = ({
   );
 };
 
-const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
+const createStyles = (theme: AppTheme) => {
+  const { colors, palette } = theme;
+  const sheetColors = getBottomSheetColors(theme);
+  return StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(15, 23, 42, 0.40)',
+    backgroundColor: BOTTOM_SHEET_OVERLAY_COLOR,
   },
   sheet: {
     width: '100%',
     maxWidth: 560,
     alignSelf: 'center',
-    backgroundColor: colors.bottomSheetBackground,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.sm,
+    backgroundColor: sheetColors.background,
+    borderTopLeftRadius: BOTTOM_SHEET_RADIUS,
+    borderTopRightRadius: BOTTOM_SHEET_RADIUS,
+    paddingHorizontal: BOTTOM_SHEET_HORIZONTAL_PADDING,
+    paddingTop: BOTTOM_SHEET_HANDLE_TOP_SPACING,
     alignItems: 'center',
     ...shadows.lg,
   },
   grabber: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.border,
+    width: BOTTOM_SHEET_HANDLE_WIDTH,
+    height: BOTTOM_SHEET_HANDLE_HEIGHT,
+    borderRadius: BOTTOM_SHEET_HANDLE_RADIUS,
+    backgroundColor: sheetColors.handle,
     marginBottom: spacing.lg,
   },
   iconCircle: {
@@ -227,3 +240,4 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     opacity: 0.85,
   },
 });
+};

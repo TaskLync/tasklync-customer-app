@@ -129,5 +129,8 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     lineHeight: 20,
     color: colors.pureWhite,
     letterSpacing: -0.2,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

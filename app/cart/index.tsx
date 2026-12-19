@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useCartStore } from '../../src/store/cart.store';
 import { useCartTotals } from '../../src/hooks/useCartTotals';
 
-import { CartHeader } from '../../src/components/cart/CartHeader';
+import { CheckoutHeader } from '../../src/components/booking/checkout/CheckoutHeader';
+import { checkoutSpace, getCheckoutColors } from '../../src/components/booking/checkout/checkoutTokens';
 import { CartWorkerCard } from '../../src/components/cart/CartWorkerCard';
 import { CartItemList } from '../../src/components/cart/CartItemList';
 import { AddMoreServicesLink } from '../../src/components/cart/AddMoreServicesLink';
@@ -18,7 +19,6 @@ import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
 
 export default function CartScreen() {
   const styles = useThemedStyles(createStyles);
-  const insets = useSafeAreaInsets();
 
   const items = useCartStore((state) => state.items);
   const worker = useCartStore((state) => state.worker);
@@ -28,65 +28,79 @@ export default function CartScreen() {
   const setNote = useCartStore((state) => state.setNote);
   const hydrate = useCartStore((state) => state.hydrate);
 
-  // Hydrate cart from MMKV session storage on mount
   useEffect(() => {
     hydrate();
   }, [hydrate]);
 
-  // Derived price calculation hook
   const totals = useCartTotals();
   const hasItems = items.length > 0;
 
   return (
-    <View style={[styles.screenContainer, { paddingTop: insets.top }]}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <ThemedStatusBar />
 
-      {/* 1. Header with back button & item count badge */}
-      <CartHeader itemCount={totals.itemCount} />
+      <View style={styles.screenContainer}>
+        {/* Unified Funnel Header (Step 1 of 4) */}
+        <CheckoutHeader
+          title="Your Cart"
+          showProgress={hasItems}
+          progressStep={1}
+          totalSteps={4}
+        />
 
-      {hasItems ? (
-        <View style={styles.contentWrapper}>
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.scrollContent}
-            keyboardShouldPersistTaps="handled"
-          >
-            {/* 2. Selected Worker Card */}
-            <CartWorkerCard worker={worker} />
+        {hasItems ? (
+          <View style={styles.contentWrapper}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.scrollContent}
+              keyboardShouldPersistTaps="handled"
+            >
+              {/* 1. Selected Worker Card */}
+              <CartWorkerCard worker={worker} />
 
-            {/* 3. Item List with Swipe-to-delete */}
-            <CartItemList items={items} onRemoveItem={removeItem} />
+              {/* 2. Selected Services List Card */}
+              <CartItemList items={items} onRemoveItem={removeItem} />
 
-            {/* 4. Add More Services Link */}
-            <AddMoreServicesLink workerId={worker?.id} />
+              {/* 3. Add More Services Secondary Action */}
+              <AddMoreServicesLink workerId={worker?.id} />
 
-            {/* 5. Optional Collapsed Note Input */}
-            <CartNoteInput value={note} onChangeText={setNote} />
+              {/* 4. Optional Note Card */}
+              <CartNoteInput value={note} onChangeText={setNote} />
 
-            {/* 6. Summary Card with Escrow Note */}
-            <CartSummary totals={totals} />
-          </ScrollView>
+              {/* 5. Price Summary Card */}
+              <CartSummary totals={totals} />
+            </ScrollView>
 
-          {/* 7. Sticky Bottom Booking Footer CTA */}
-          <ProceedFooter total={totals.subtotal} itemCount={totals.itemCount} />
-        </View>
-      ) : (
-        /* Empty Cart State */
-        <EmptyCart />
-      )}
-    </View>
+            {/* Sticky Bottom Action */}
+            <ProceedFooter total={totals.subtotal} itemCount={totals.itemCount} />
+          </View>
+        ) : (
+          <EmptyCart />
+        )}
+      </View>
+    </SafeAreaView>
   );
 }
 
-const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
-  screenContainer: {
-    flex: 1,
-    backgroundColor: colors.bgApp,
-  },
-  contentWrapper: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 24,
-  },
-});
+const createStyles = (theme: AppTheme) => {
+  const c = getCheckoutColors(theme);
+  return StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: c.surface,
+    },
+    screenContainer: {
+      flex: 1,
+      backgroundColor: c.bg,
+    },
+    contentWrapper: {
+      flex: 1,
+    },
+    scrollContent: {
+      paddingHorizontal: checkoutSpace.xl,
+      paddingTop: checkoutSpace.lg,
+      paddingBottom: checkoutSpace.xxl,
+      gap: checkoutSpace.lg,
+    },
+  });
+};

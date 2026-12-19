@@ -11,7 +11,10 @@
  * To add an icon: pick a glyph from https://hugeicons.com (free, stroke rounded), import it below
  * by its deep path and export it with a purpose-based name (`<Purpose>Icon`).
  */
-import { createAppIcon } from './AppIcon';
+import { createElement, memo } from 'react';
+import Svg, { Path } from 'react-native-svg';
+import { createAppIcon, type AppIconComponent, type AppIconProps } from './AppIcon';
+import { toHugeiconsStrokeWidth } from '../../../design/iconography';
 
 import HiArrowLeft02 from '@hugeicons/core-free-icons/ArrowLeft02Icon';
 import HiArrowRight02 from '@hugeicons/core-free-icons/ArrowRight02Icon';
@@ -55,7 +58,7 @@ import HiHelpCircle from '@hugeicons/core-free-icons/HelpCircleIcon';
 import HiSecurityCheck from '@hugeicons/core-free-icons/SecurityCheckIcon';
 import HiShield01 from '@hugeicons/core-free-icons/Shield01Icon';
 import HiSecurityWarning from '@hugeicons/core-free-icons/SecurityWarningIcon';
-import HiCheckmarkBadge01 from '@hugeicons/core-free-icons/CheckmarkBadge01Icon';
+import HiBadgeCheck from '@hugeicons/core-free-icons/BadgeCheckIcon';
 import HiSquareLock02 from '@hugeicons/core-free-icons/SquareLock02Icon';
 import HiWifiOff01 from '@hugeicons/core-free-icons/WifiOff01Icon';
 import HiCloudOff from '@hugeicons/core-free-icons/CloudOffIcon';
@@ -216,8 +219,45 @@ export const ShieldCheckIcon = createAppIcon('ShieldCheckIcon', HiSecurityCheck)
 export const ShieldIcon = createAppIcon('ShieldIcon', HiShield01);
 /** Dispute / safety issue */
 export const ShieldAlertIcon = createAppIcon('ShieldAlertIcon', HiSecurityWarning);
-/** Verified pro badge */
-export const VerifiedIcon = createAppIcon('VerifiedIcon', HiCheckmarkBadge01);
+/**
+ * Verified pro badge — Instagram-style symmetrical scalloped seal (Hugeicons BadgeCheckIcon)
+ * with the outer seal rendered first and the crisp straight checkmark rendered cleanly on top.
+ */
+const [, badgeSealEntry] = HiBadgeCheck;
+const [badgeCheckEntry] = HiBadgeCheck;
+const BADGE_SEAL_D = (badgeSealEntry?.[1] as { d?: string } | undefined)?.d ?? '';
+const BADGE_CHECK_D = (badgeCheckEntry?.[1] as { d?: string } | undefined)?.d ?? '';
+
+export const VerifiedIcon: AppIconComponent = memo(function VerifiedIcon({
+  size = 24,
+  color = '#FFFFFF',
+  strokeWidth,
+  fill = '#16A34A',
+  ...rest
+}: AppIconProps) {
+  const isFilled = fill != null && fill !== 'none' && fill !== 'transparent';
+  const stroke = toHugeiconsStrokeWidth(strokeWidth == null ? undefined : Number(strokeWidth));
+  return createElement(
+    Svg,
+    { viewBox: '0 0 24 24', fill: 'none', ...rest, width: size, height: size },
+    createElement(Path, {
+      d: BADGE_SEAL_D,
+      fill: isFilled ? (fill as string) : 'none',
+      stroke: isFilled ? (fill as string) : (color as string),
+      strokeWidth: isFilled ? 0.4 : stroke,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+    }),
+    createElement(Path, {
+      d: BADGE_CHECK_D,
+      fill: 'none',
+      stroke: color as string,
+      strokeWidth: stroke,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+    }),
+  );
+});
 /** Secure / locked */
 export const LockIcon = createAppIcon('LockIcon', HiSquareLock02);
 /** Offline */

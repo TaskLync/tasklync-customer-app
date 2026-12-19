@@ -132,6 +132,9 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontFamily: fontFamily.jakarta.semiBold,
     fontSize: 15,
     color: colors.textPrimary,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   bookButton: {
     flex: 2,
@@ -176,5 +179,8 @@ const createStyles = ({ colors, palette }: AppTheme) => StyleSheet.create({
     fontSize: 15.5,
     letterSpacing: -0.1,
     color: colors.pureWhite,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
 });

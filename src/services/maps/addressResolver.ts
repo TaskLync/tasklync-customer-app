@@ -163,21 +163,37 @@ function fromOsm(lat: number, lng: number, signal: AbortSignal): Promise<Address
   return p;
 }
 
+const PLUS_CODE_ONLY_RE = /^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}$/i;
+const PLUS_CODE_LEADING_RE = /^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}[\s,]+/i;
+
+function stripPlusCode(text: string | null | undefined): string {
+  if (!text) return '';
+  const trimmed = text.trim();
+  if (PLUS_CODE_ONLY_RE.test(trimmed)) return '';
+  return trimmed.replace(PLUS_CODE_LEADING_RE, '').trim();
+}
+
 async function fromNative(lat: number, lng: number): Promise<ReverseGeocodeResult | null> {
   try {
     const results = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
     const item = results?.[0];
     if (!item) return null;
-    const street = [item.streetNumber, item.street].filter(Boolean).join(' ');
-    const name = item.name && item.name !== item.street ? item.name : '';
-    const city = item.city?.trim() || item.district?.trim() || item.subregion?.trim() || '';
+    const street = [item.streetNumber, item.street]
+      .map((s) => stripPlusCode(s))
+      .filter(Boolean)
+      .join(' ');
+    const rawName = stripPlusCode(item.name);
+    const name = rawName && rawName.toLowerCase() !== (item.street ?? '').trim().toLowerCase() ? rawName : '';
+    const district = stripPlusCode(item.district);
+    const subregion = stripPlusCode(item.subregion);
+    const city = stripPlusCode(item.city) || district || subregion || '';
     const parts: string[] = [];
-    for (const p of [name, street, item.district, item.subregion, city]) {
-      const t = (p || '').trim();
+    for (const p of [name, street, district, subregion, city]) {
+      const t = stripPlusCode(p);
       if (t && !parts.some((x) => x.toLowerCase() === t.toLowerCase())) parts.push(t);
     }
     if (parts.length === 0) return null;
-    const country = item.country || '';
+    const country = (item.country || '').trim();
     const line = parts.join(', ');
     return {
       formatted_address: [line, country].filter(Boolean).join(', '),

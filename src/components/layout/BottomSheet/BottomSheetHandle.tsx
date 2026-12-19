@@ -4,9 +4,16 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
-import { radius } from '../../../design/radius';
 import { springConfig } from '../../../design/animations';
 import { useThemedStyles, type AppTheme } from '../../../theme/useAppTheme';
+import {
+  BOTTOM_SHEET_HANDLE_BOTTOM_SPACING,
+  BOTTOM_SHEET_HANDLE_HEIGHT,
+  BOTTOM_SHEET_HANDLE_RADIUS,
+  BOTTOM_SHEET_HANDLE_TOP_SPACING,
+  BOTTOM_SHEET_HANDLE_WIDTH,
+  getBottomSheetColors,
+} from './bottomSheetTokens';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -15,6 +22,11 @@ export interface BottomSheetHandleProps {
   indicatorStyle?: StyleProp<ViewStyle>;
 }
 
+/**
+ * Standardized native pill drag handle for all Tasklync bottom sheets.
+ * Compact vertical footprint (10px top, 5px bar, 8px bottom) keeps the handle
+ * close to the top edge with zero excess empty space.
+ */
 export const BottomSheetHandle: React.FC<BottomSheetHandleProps> = ({
   style,
   indicatorStyle,
@@ -23,7 +35,7 @@ export const BottomSheetHandle: React.FC<BottomSheetHandleProps> = ({
   const scale = useSharedValue(1);
 
   const handlePressIn = () => {
-    scale.value = withSpring(1.15, springConfig.snappy);
+    scale.value = withSpring(1.12, springConfig.snappy);
   };
 
   const handlePressOut = () => {
@@ -31,7 +43,7 @@ export const BottomSheetHandle: React.FC<BottomSheetHandleProps> = ({
   };
 
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
+    transform: [{ scaleX: scale.value }],
   }));
 
   return (
@@ -39,6 +51,7 @@ export const BottomSheetHandle: React.FC<BottomSheetHandleProps> = ({
       <AnimatedPressable
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
+        hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}
         style={[styles.touchArea, animatedStyle]}
         accessibilityRole="none"
         accessibilityLabel="Bottom sheet drag handle"
@@ -49,23 +62,26 @@ export const BottomSheetHandle: React.FC<BottomSheetHandleProps> = ({
   );
 };
 
-const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
-  container: {
-    width: '100%',
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  touchArea: {
-    width: 64,
-    height: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  handle: {
-    width: 38,
-    height: 4.5,
-    borderRadius: radius.pill,
-    backgroundColor: colors.borderStrong, // subtle neutral grab pill
-  },
-});
-
+const createStyles = (theme: AppTheme) => {
+  const c = getBottomSheetColors(theme);
+  return StyleSheet.create({
+    container: {
+      width: '100%',
+      alignItems: 'center',
+      paddingTop: BOTTOM_SHEET_HANDLE_TOP_SPACING,
+      paddingBottom: BOTTOM_SHEET_HANDLE_BOTTOM_SPACING,
+    },
+    touchArea: {
+      width: 68,
+      height: BOTTOM_SHEET_HANDLE_HEIGHT,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    handle: {
+      width: BOTTOM_SHEET_HANDLE_WIDTH,
+      height: BOTTOM_SHEET_HANDLE_HEIGHT,
+      borderRadius: BOTTOM_SHEET_HANDLE_RADIUS,
+      backgroundColor: c.handle,
+    },
+  });
+};
