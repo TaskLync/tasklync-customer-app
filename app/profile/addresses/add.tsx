@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, Keyboard, ActivityIndicator, Dimensions, Platform, StatusBar } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Keyboard, ActivityIndicator, Dimensions, Platform, StatusBar, BackHandler } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -22,6 +22,8 @@ import { usePlacesAutocomplete } from '../../../src/hooks/usePlacesAutocomplete'
 import { useCurrentLocation } from '../../../src/hooks/useCurrentLocation';
 import { useLocationStore, ADDRESS_DRAFT_MAX_AGE_MS } from '../../../src/store/location.store';
 import { useBookingDraftStore } from '../../../src/store/bookingDraft.store';
+import { useAuthStore } from '../../../src/store/auth.store';
+import { useUIStore } from '../../../src/store/ui.store';
 import { locationService } from '../../../src/services/location/location.service';
 import { createRequestGate } from '../../../src/utils/requestGate';
 import { pinShiftMeters, distanceM } from '../../../src/utils/locationConfidence';
@@ -42,7 +44,7 @@ import {
 } from '../../../src/utils/initialMapLocation';
 import { trackLocationEvent } from '../../../src/services/location/locationTelemetry';
 
-import { Address, PlacePrediction, NearbyPoi, NearbyPoiCategory, MapRegion } from '../../../src/types/address.types';
+import { Address, PlacePrediction, NearbyPoi, MapRegion } from '../../../src/types/address.types';
 import { discoverNearbyPois } from '../../../src/services/maps/places.service';
 import type { VerifiedLocation } from '../../../src/types/location.types';
 import { radius, shadows, fontFamily } from '../../../src/design';
@@ -124,6 +126,8 @@ export default function AddEditAddressScreen() {
     mode?: string;
     addressId?: string;
     returnToBooking?: string;
+    /** 'true': arrived straight from onboarding location-permission — save redirects to Home. */
+    fromOnboarding?: string;
     /** 'current': opened from "Use my current location" — start on the live GPS fix. */
     start?: string;
   }>();
@@ -131,6 +135,7 @@ export default function AddEditAddressScreen() {
   const isEditMode = params.mode === 'edit';
   const editingAddressId = params.addressId;
   const startAtCurrent = params.start === 'current';
+  const fromOnboarding = params.fromOnboarding === 'true';
 
   const {
     addresses,
@@ -173,12 +178,15 @@ export default function AddEditAddressScreen() {
   const [sheetHeight, setSheetHeight] = useState<number>(ESTIMATED_SHEET_HEIGHT + Math.max(insets.bottom, 12));
   const [collapseKey, setCollapseKey] = useState(0);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [isSheetInputFocused, setIsSheetInputFocused] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [fullScreenHeight, setFullScreenHeight] = useState<number>(() => Dimensions.get('window').height);
   const [searchInputHeight, setSearchInputHeight] = useState(48);
   // Synchronous refs eliminate the Android race where onLayout(shrunk) fires BEFORE keyboardDidShow.
   const isSearchFocusedRef = useRef(false);
+  const isSheetInputFocusedRef = useRef(false);
   const keyboardVisibleRef = useRef(false);
+  const hasMeasuredFullHeightRef = useRef(false);
   const fullScreenWidthRef = useRef<number>(Dimensions.get('window').width);
 
   useEffect(() => {
@@ -191,8 +199,10 @@ export default function AddEditAddressScreen() {
     const hideSub = Keyboard.addListener(hideEvent, () => {
       keyboardVisibleRef.current = false;
       isSearchFocusedRef.current = false;
+      isSheetInputFocusedRef.current = false;
       setKeyboardHeight(0);
       setIsSearchFocused(false);
+      setIsSheetInputFocused(false);
     });
     return () => {
       showSub.remove();
@@ -224,7 +234,6 @@ export default function AddEditAddressScreen() {
   // Lazy, granular nearby POI discovery (only fetched while top search is focused with empty query).
   const [nearbyPois, setNearbyPois] = useState<NearbyPoi[]>([]);
   const [isNearbyLoading, setIsNearbyLoading] = useState(false);
-  const [nearbyCategory, setNearbyCategory] = useState<NearbyPoiCategory>('all');
   const nearbyAbortRef = useRef<AbortController | null>(null);
   const nearbyGateRef = useRef(createRequestGate());
 
@@ -248,8 +257,8 @@ export default function AddEditAddressScreen() {
     setIsNearbyLoading(true);
 
     discoverNearbyPois(anchor.lat, anchor.lng, {
-      radiusM: nearbyCategory === 'all' ? 250 : 400,
-      category: nearbyCategory,
+      radiusM: 250,
+      category: 'all',
       signal: controller.signal,
     })
       .then((pois) => {
@@ -267,7 +276,7 @@ export default function AddEditAddressScreen() {
     return () => {
       controller.abort();
     };
-  }, [isSearchFocused, query, nearbyCategory]);
+  }, [isSearchFocused, query]);
 
   /** True once the customer moved the map / searched / pressed "my location" themselves. */
   const userInteractedRef = useRef<boolean>(Boolean(restoredDraft));
@@ -332,7 +341,7 @@ export default function AddEditAddressScreen() {
         }
         return;
       }
-    } else if (!restoredDraft && !(startAtCurrent && liveLocation) && isAddressesLoading && !waitedForAddresses) {
+    } else if (!fromOnboarding && !restoredDraft && !(startAtCurrent && liveLocation) && isAddressesLoading && !waitedForAddresses) {
       return; // the customer's saved location is about to arrive
     }
 
@@ -386,6 +395,7 @@ export default function AddEditAddressScreen() {
     start.status,
     isEditMode,
     startAtCurrent,
+    fromOnboarding,
     existingAddress,
     isAddressesLoading,
     waitedForAddresses,
@@ -451,6 +461,40 @@ export default function AddEditAddressScreen() {
       setLastPickedCoords(null);
     };
   }, [setLastPickedCoords]);
+
+  // Onboarding arrival race guard: if the map initially had no cached fix (`start.status === 'none'`)
+  // and `startLocationBootstrap` lands `liveLocation` first, open the map on those coordinates immediately.
+  useEffect(() => {
+    if (!fromOnboarding || start.status !== 'none' || !liveLocation || userInteractedRef.current) return;
+    if (!isUsableMapPoint(liveLocation)) return;
+    showRegion(regionAt(liveLocation.lat, liveLocation.lng, CLOSE_DELTA), 'gps', true, 0);
+    setPinOrigin({ origin: 'gps', point: liveLocation, accuracy: null, placeId: null });
+    setMapBanner(null);
+    fetchImmediately(liveLocation.lat, liveLocation.lng, { force: true });
+  }, [fromOnboarding, start.status, liveLocation, showRegion, setPinOrigin, fetchImmediately]);
+
+  // Hardware back during onboarding routes smoothly to Home instead of leaving the app stranded
+  // (there is no previous auth screen because onboarding used router.replace).
+  useEffect(() => {
+    if (!fromOnboarding || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (isSearchFocusedRef.current || isSheetInputFocusedRef.current) {
+        Keyboard.dismiss();
+        isSearchFocusedRef.current = false;
+        isSheetInputFocusedRef.current = false;
+        setIsSearchFocused(false);
+        setIsSheetInputFocused(false);
+        return true;
+      }
+      router.replace('/(tabs)' as any);
+      useUIStore.getState().showToast({
+        type: 'success',
+        title: `Welcome, ${useAuthStore.getState().user?.name || 'there'}! 👋`,
+      });
+      return true;
+    });
+    return () => sub.remove();
+  }, [fromOnboarding, router]);
 
   /** A low-confidence fix: show the right area, never pre-place the pin as "you are here". */
   const applyApproximate = useCallback(
@@ -755,8 +799,17 @@ export default function AddEditAddressScreen() {
       setAddressDraft(null);
 
       setTimeout(() => {
-        if (router.canGoBack()) router.back();
-        else router.replace(params.returnToBooking === 'true' ? '/(tabs)' : '/profile/addresses');
+        if (fromOnboarding) {
+          router.replace('/(tabs)' as any);
+          useUIStore.getState().showToast({
+            type: 'success',
+            title: `Welcome, ${useAuthStore.getState().user?.name || 'there'}! 👋`,
+          });
+        } else if (router.canGoBack()) {
+          router.back();
+        } else {
+          router.replace(params.returnToBooking === 'true' ? '/(tabs)' : '/profile/addresses');
+        }
       }, 450);
       return true;
     } catch (err: any) {
@@ -809,9 +862,13 @@ export default function AddEditAddressScreen() {
     120,
     fullScreenHeight - effectiveKeyboardReserve - topInset - 10 - searchInputHeight - 24
   );
-  // Keep the map + bottom address sheet strictly anchored at the TRUE full-screen bottom while the
-  // top search input owns the keyboard so Android's windowSoftInputMode="resize" never lifts the sheet.
-  const lockStageHeight = isSearchFocused && fullScreenHeight > 0;
+  // Keep the map + bottom address sheet permanently anchored at fullScreenHeight (position: 'absolute')
+  // so Android's windowSoftInputMode="resize" never lifts or relayouts the sheet on the UI thread when
+  // the top search input opens the keyboard. Only allow normal bottom resizing when the user explicitly
+  // focuses the bottom sheet's own optional street input.
+  const stageStyle = isSheetInputFocused
+    ? styles.stageFullFlex
+    : [styles.stageLocked, { height: fullScreenHeight }];
 
   return (
     <View
@@ -819,29 +876,38 @@ export default function AddEditAddressScreen() {
       onLayout={(e) => {
         const { height, width } = e.nativeEvent.layout;
         if (height <= 0) return;
+        const canMeasure =
+          !isSearchFocusedRef.current &&
+          !keyboardVisibleRef.current &&
+          !isSheetInputFocusedRef.current;
         const orientationChanged = Math.abs(width - fullScreenWidthRef.current) > 2;
         if (orientationChanged) {
           fullScreenWidthRef.current = width;
-          if (!isSearchFocusedRef.current && !keyboardVisibleRef.current) {
+          if (canMeasure) {
+            hasMeasuredFullHeightRef.current = true;
             setFullScreenHeight(height);
+          } else {
+            hasMeasuredFullHeightRef.current = false;
           }
           return;
         }
-        // NEVER shrink fullScreenHeight while search is focused or keyboard is visible/animating.
-        if (!isSearchFocusedRef.current && !keyboardVisibleRef.current) {
-          setFullScreenHeight((prev) => (height >= prev - 4 ? height : prev));
+        // Accept the first true pre-keyboard container height unconditionally (handles Android 3-button
+        // nav bars / edge-to-edge accurately); afterwards NEVER shrink while search/keyboard is active.
+        if (canMeasure) {
+          if (!hasMeasuredFullHeightRef.current) {
+            hasMeasuredFullHeightRef.current = true;
+            setFullScreenHeight(height);
+          } else {
+            setFullScreenHeight((prev) => (height >= prev - 4 ? height : prev));
+          }
         }
       }}
     >
       <ThemedStatusBar />
 
-      {/* Anchored full-screen stage: map + GPS button + bottom address sheet */}
+      {/* Permanently absolute-anchored stage: map + GPS button + bottom address sheet */}
       <View
-        style={
-          lockStageHeight
-            ? [styles.stageLocked, { height: fullScreenHeight }]
-            : styles.stageFill
-        }
+        style={stageStyle}
         pointerEvents={isSearchFocused ? 'none' : 'auto'}
       >
         {/* Map (only once we know a real point) */}
@@ -916,7 +982,17 @@ export default function AddEditAddressScreen() {
               onDeleteAddress={isEditMode ? handleDeleteAddress : undefined}
               collapseKey={collapseKey}
               onCollapsedHeightChange={setSheetHeight}
-              disableKeyboardAvoid={isSearchFocused}
+              disableKeyboardAvoid={!isSheetInputFocused}
+              onStreetInputFocus={() => {
+                isSearchFocusedRef.current = false;
+                setIsSearchFocused(false);
+                isSheetInputFocusedRef.current = true;
+                setIsSheetInputFocused(true);
+              }}
+              onStreetInputBlur={() => {
+                isSheetInputFocusedRef.current = false;
+                setIsSheetInputFocused(false);
+              }}
             />
           </>
         )}
@@ -955,14 +1031,14 @@ export default function AddEditAddressScreen() {
           recentSearches={recentSearches}
           nearbyPois={nearbyPois}
           isNearbyLoading={isNearbyLoading}
-          nearbyCategory={nearbyCategory}
-          onChangeNearbyCategory={setNearbyCategory}
           onSelectNearbyPoi={handleSelectNearbyPoi}
           isLoading={isSearching}
           isError={isSearchError}
           isDegraded={isSearchDegraded}
           isFocused={isSearchFocused}
           onFocus={() => {
+            isSheetInputFocusedRef.current = false;
+            setIsSheetInputFocused(false);
             isSearchFocusedRef.current = true;
             setIsSearchFocused(true);
           }}
@@ -993,8 +1069,12 @@ const createStyles = ({ colors }: AppTheme) =>
       backgroundColor: colors.neutralBg,
       overflow: 'hidden',
     },
-    stageFill: {
-      flex: 1,
+    stageFullFlex: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
     },
     stageLocked: {
       position: 'absolute',

@@ -61,6 +61,9 @@ export interface AddressConfirmSheetProps {
   onOpenSearch?: (() => void) | undefined;
   /** Disable KeyboardAvoidingView when the top map search input owns the keyboard so the sheet stays anchored at the bottom. */
   disableKeyboardAvoid?: boolean | undefined;
+  /** Called when the sheet's optional street input gains/loses focus so the parent can allow keyboard avoidance only then. */
+  onStreetInputFocus?: (() => void) | undefined;
+  onStreetInputBlur?: (() => void) | undefined;
 }
 
 export interface AddressConfirmPayload {
@@ -182,6 +185,8 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
   onCollapsedHeightChange,
   onOpenSearch,
   disableKeyboardAvoid = false,
+  onStreetInputFocus,
+  onStreetInputBlur,
 }) => {
   const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
@@ -448,15 +453,8 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
 
   const saveLabel = saved ? 'Saved' : isEditMode ? 'Save changes' : 'Save address';
 
-  return (
-    <KeyboardAvoidingView
-      behavior="padding"
-      enabled={!disableKeyboardAvoid}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
-      style={styles.keyboardContainer}
-      pointerEvents="box-none"
-    >
-      <View style={styles.sheet}>
+  const sheetContent = (
+    <View style={styles.sheet}>
         {/* Header: handle + where the pin is (drag here to expand / collapse) */}
         <View onLayout={onHeaderLayout}>
           <GestureDetector gesture={pan}>
@@ -559,7 +557,13 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
               placeholder={verifiedPlaceName && !houseStreet ? 'Street details unavailable' : undefined}
               placeholderTextColor={colors.neutralInkTertiary}
               onChangeText={handleChangeText}
-              onFocus={() => snapTo(1)}
+              onFocus={() => {
+                snapTo(1);
+                onStreetInputFocus?.();
+              }}
+              onBlur={() => {
+                onStreetInputBlur?.();
+              }}
               hasError={inputTooLong}
               surfaceBackgroundColor={colors.neutralBg}
               maxLength={ADDRESS_INPUT_MAX + 20}
@@ -626,6 +630,26 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
           />
         </View>
       </View>
+  );
+
+  // When disabled (default when top search owns the keyboard), render a plain View instead of
+  // <KeyboardAvoidingView enabled={false}> so RN Android cannot retain stale keyboard frame/padding.
+  if (disableKeyboardAvoid) {
+    return (
+      <View style={styles.keyboardContainer} pointerEvents="box-none">
+        {sheetContent}
+      </View>
+    );
+  }
+
+  return (
+    <KeyboardAvoidingView
+      behavior="padding"
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
+      style={styles.keyboardContainer}
+      pointerEvents="box-none"
+    >
+      {sheetContent}
     </KeyboardAvoidingView>
   );
 };

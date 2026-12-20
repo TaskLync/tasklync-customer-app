@@ -12,7 +12,8 @@ import { trackLocationEvent } from '../location/locationTelemetry';
  * network) so callers fall back — it never throws except for the caller's own abort.
  */
 
-const PROXY_TIMEOUT_MS = 4500;
+/** Allow enough budget for backend Geocoding + conditional Places Nearby (New) pass 1/2 before falling back to native. */
+const PROXY_TIMEOUT_MS = 8500;
 const BASE = '/bookings/address';
 
 export interface ProxyResolved {

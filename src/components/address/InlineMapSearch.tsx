@@ -5,7 +5,6 @@ import {
   Keyboard,
   ListRenderItem,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -19,7 +18,7 @@ import {
   LocationOffIcon,
   SearchIcon,
 } from '../ui/Icon/icons';
-import type { NearbyPoi, NearbyPoiCategory, PlacePrediction } from '../../types/address.types';
+import type { NearbyPoi, PlacePrediction } from '../../types/address.types';
 import { fontFamily } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
@@ -32,8 +31,6 @@ export interface InlineMapSearchProps {
   /** Optional granular nearby POIs around the current map pin (shown when focused with empty query). */
   nearbyPois?: NearbyPoi[] | undefined;
   isNearbyLoading?: boolean | undefined;
-  nearbyCategory?: NearbyPoiCategory | undefined;
-  onChangeNearbyCategory?: ((cat: NearbyPoiCategory) => void) | undefined;
   onSelectNearbyPoi?: ((poi: NearbyPoi) => void) | undefined;
   isLoading: boolean;
   isError: boolean;
@@ -47,15 +44,6 @@ export interface InlineMapSearchProps {
   /** Measure bottom edge of the search input so parent can bound results above keyboard. */
   onInputLayout?: ((height: number) => void) | undefined;
 }
-
-const NEARBY_CHIPS: Array<{ key: NearbyPoiCategory; label: string }> = [
-  { key: 'all', label: 'All' },
-  { key: 'food', label: 'Food' },
-  { key: 'restroom', label: 'Restroom' },
-  { key: 'shop', label: 'Shop' },
-  { key: 'health', label: 'Health' },
-  { key: 'atm', label: 'ATM' },
-];
 
 function formatDistance(meters: number | undefined): string | null {
   if (typeof meters !== 'number' || !Number.isFinite(meters) || meters < 0) return null;
@@ -86,8 +74,8 @@ function renderHighlightedText(
  * Direct, inDrive-inspired top map search input with inline autocomplete & granular nearby POI discovery.
  *
  * - Minimal light-grey surface using TaskLync's existing tokens (`neutralFill`), moderate 13dp radius.
- * - Focused + empty query: compact nearby category chips + real granular Google POIs around the pin
- *   (buildings, entrances, canteens, shops, restrooms, ATMs) with exact distance, plus recent searches.
+ * - Focused + empty query: real granular Google POIs around the pin (buildings, entrances, canteens,
+ *   shops, restrooms, ATMs) with exact distance, plus recent searches fallback.
  * - Active typing: live Google Places suggestions with distance cue & matched-text highlighting.
  */
 export const InlineMapSearch: React.FC<InlineMapSearchProps> = ({
@@ -98,8 +86,6 @@ export const InlineMapSearch: React.FC<InlineMapSearchProps> = ({
   recentSearches,
   nearbyPois = [],
   isNearbyLoading = false,
-  nearbyCategory = 'all',
-  onChangeNearbyCategory,
   onSelectNearbyPoi,
   isLoading,
   isError,
@@ -280,78 +266,47 @@ export const InlineMapSearch: React.FC<InlineMapSearchProps> = ({
       {showDropdown && (
         <View style={[styles.dropdown, { maxHeight: boundedMaxHeight }]}>
           {showNearbyPanel ? (
-            <>
-              {onChangeNearbyCategory ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  keyboardShouldPersistTaps="handled"
-                  contentContainerStyle={styles.chipsRow}
-                >
-                  {NEARBY_CHIPS.map((chip) => {
-                    const active = nearbyCategory === chip.key;
-                    return (
-                      <Pressable
-                        key={chip.key}
-                        onPress={() => onChangeNearbyCategory(chip.key)}
-                        style={[styles.chip, active && styles.chipActive]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
-                      >
-                        <Text
-                          style={[styles.chipText, active && styles.chipTextActive]}
-                          maxFontSizeMultiplier={1.2}
-                        >
-                          {chip.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              ) : null}
-
-              {isNearbyLoading ? (
-                <View style={styles.stateRow}>
-                  <ActivityIndicator size="small" color={colors.neutralInkSecondary} />
-                  <Text style={styles.stateText} maxFontSizeMultiplier={1.25}>
-                    Finding nearby places…
+            isNearbyLoading ? (
+              <View style={styles.stateRow}>
+                <ActivityIndicator size="small" color={colors.neutralInkSecondary} />
+                <Text style={styles.stateText} maxFontSizeMultiplier={1.25}>
+                  Finding nearby places…
+                </Text>
+              </View>
+            ) : nearbyPois.length > 0 ? (
+              <FlatList
+                data={nearbyPois}
+                keyExtractor={(item) => item.place_id}
+                renderItem={renderNearbyItem}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="none"
+                showsVerticalScrollIndicator={false}
+                initialNumToRender={8}
+                maxToRenderPerBatch={10}
+                windowSize={5}
+                ListHeaderComponent={
+                  <Text style={styles.sectionLabel} maxFontSizeMultiplier={1.2}>
+                    Nearby places
                   </Text>
-                </View>
-              ) : nearbyPois.length > 0 ? (
-                <FlatList
-                  data={nearbyPois}
-                  keyExtractor={(item) => item.place_id}
-                  renderItem={renderNearbyItem}
-                  keyboardShouldPersistTaps="handled"
-                  keyboardDismissMode="none"
-                  showsVerticalScrollIndicator={false}
-                  initialNumToRender={8}
-                  maxToRenderPerBatch={10}
-                  windowSize={5}
-                  ListHeaderComponent={
-                    <Text style={styles.sectionLabel} maxFontSizeMultiplier={1.2}>
-                      Nearby places
-                    </Text>
-                  }
-                  ListFooterComponent={
-                    hasGoogleResults ? (
-                      <View style={styles.attributionRow}>
-                        <Text style={styles.attributionText} maxFontSizeMultiplier={1.1}>
-                          Powered by Google
-                        </Text>
-                      </View>
-                    ) : null
-                  }
-                />
-              ) : (
-                <View style={styles.stateRow}>
-                  <LocationOffIcon size={17} color={colors.neutralInkSecondary} strokeWidth={2} />
-                  <Text style={styles.stateText} maxFontSizeMultiplier={1.25}>
-                    No listed places here. Drag the map pin to save an exact custom spot.
-                  </Text>
-                </View>
-              )}
-            </>
+                }
+                ListFooterComponent={
+                  hasGoogleResults ? (
+                    <View style={styles.attributionRow}>
+                      <Text style={styles.attributionText} maxFontSizeMultiplier={1.1}>
+                        Powered by Google
+                      </Text>
+                    </View>
+                  ) : null
+                }
+              />
+            ) : (
+              <View style={styles.stateRow}>
+                <LocationOffIcon size={17} color={colors.neutralInkSecondary} strokeWidth={2} />
+                <Text style={styles.stateText} maxFontSizeMultiplier={1.25}>
+                  No listed places here. Drag the map pin to save an exact custom spot.
+                </Text>
+              </View>
+            )
           ) : isLoading && isQueryActive && items.length === 0 ? (
             <View style={styles.stateRow}>
               <ActivityIndicator size="small" color={colors.neutralInkSecondary} />
@@ -458,34 +413,9 @@ const createStyles = ({ colors }: AppTheme) =>
       shadowOpacity: 0.1,
       shadowRadius: 8,
     },
-    chipsRow: {
-      paddingHorizontal: 12,
-      paddingTop: 10,
-      paddingBottom: 6,
-      gap: 8,
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    chip: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 10,
-      backgroundColor: colors.neutralFill,
-    },
-    chipActive: {
-      backgroundColor: colors.neutralInk,
-    },
-    chipText: {
-      fontFamily: fontFamily.jakarta.medium,
-      fontSize: 12,
-      color: colors.neutralInk,
-    },
-    chipTextActive: {
-      color: colors.neutralOnInk,
-    },
     sectionLabel: {
       paddingHorizontal: 14,
-      paddingTop: 8,
+      paddingTop: 12,
       paddingBottom: 4,
       fontFamily: fontFamily.jakarta.semiBold,
       fontSize: 12,

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
-import { useRouter, router as globalRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LocationIcon, LocationOffIcon, NavigationIcon } from '../../src/components/ui/Icon/icons';
 
@@ -10,31 +10,9 @@ import { fontFamily, radius, shadows } from '@design/index';
 import { useLocationStore, useUIStore, useAuthStore } from '@store/index';
 import { locationService } from '../../src/services/location/location.service';
 import { startLocationBootstrap } from '../../src/services/location/locationBootstrap';
-import { validateServiceArea } from '../../src/config/serviceArea.config';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme/useAppTheme';
 import { showAlert } from '../../src/components/feedback/AppAlert';
 import { AppDialog } from '../../src/components/feedback/AppDialog';
-import type { VerifiedLocation } from '../../src/types/location.types';
-
-/**
- * Runs after the customer is already on the home screen, once the background GPS fix lands.
- * Honest, non-blocking notice when they are physically outside the service area: never pretends
- * they are in Faisalabad, never blocks browsing.
- */
-function notifyIfOutsideServiceArea(fix: VerifiedLocation) {
-  const store = useLocationStore.getState();
-  // They already chose a saved address meanwhile: the GPS position is no longer what they use.
-  if (store.locationMode === 'address') return;
-  if (validateServiceArea({ lat: fix.lat, lng: fix.lng }).isServiceable) return;
-  showAlert(
-    'We only work in Faisalabad for now',
-    'You seem to be outside our service area. You can still look at services and workers, but you can only book for an address in Faisalabad.',
-    [
-      { text: 'Keep exploring', style: 'cancel' },
-      { text: 'Set a Faisalabad address', onPress: () => globalRouter.push('/profile/addresses/add' as any) },
-    ]
-  );
-}
 
 export default function LocationPermissionScreen() {
   const { colors, palette } = useAppTheme();
@@ -59,6 +37,16 @@ export default function LocationPermissionScreen() {
     if (withWelcome) {
       showToast({ type: 'success', title: `Welcome, ${user?.name || 'there'}! 👋` });
     }
+  };
+
+  /** Open the Google Maps picker immediately after granting permission so new users confirm/search their exact pin. */
+  const navigateToMapPicker = () => {
+    if (hasNavigatedRef.current) return;
+    hasNavigatedRef.current = true;
+    router.replace({
+      pathname: '/profile/addresses/add',
+      params: { start: 'current', fromOnboarding: 'true' },
+    } as any);
   };
 
   /**
@@ -113,11 +101,11 @@ export default function LocationPermissionScreen() {
         return;
       }
 
-      // 3. Permission granted + GPS on: start the background pipeline (instant OS-cached fix, then
-      //    a fresh GPS fix, address resolution and the service-area check) and enter the app NOW.
-      //    The home screen's location header joins this same run instead of starting another one.
-      void startLocationBootstrap({ onFreshFix: notifyIfOutsideServiceArea, allowSettingsDialog: true });
-      navigateToHome(true);
+      // 3. Permission granted + GPS on: warm the GPS pipeline in the background (instant OS-cached
+      //    fix + fresh GPS + address resolution) and open the Google Maps picker immediately so the
+      //    new user can confirm, drag, or search their exact location before entering Home.
+      void startLocationBootstrap({ allowSettingsDialog: true });
+      navigateToMapPicker();
     } catch (_err) {
       // Never strand the customer here; home shows an honest "Select location" state.
       navigateToHome(true);
