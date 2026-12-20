@@ -3,6 +3,7 @@ import { reverseGeocode } from '../services/maps/geocoding.service';
 import { ReverseGeocodeResult, GeoPoint } from '../types/address.types';
 import { calculateDistanceMeters } from '../utils/address';
 import { createRequestGate } from '../utils/requestGate';
+import { reconcilePlaceIdentity } from '../utils/placeIdentity';
 
 interface UseReverseGeocodeOptions {
   debounceMs?: number;
@@ -34,6 +35,8 @@ export function useReverseGeocode(options?: UseReverseGeocodeOptions) {
   const gateRef = useRef(createRequestGate());
   // Coordinates the CURRENT `result` describes (null while unknown / failed)
   const resolvedCoordsRef = useRef<GeoPoint | null>(null);
+  // Last verified named building/establishment anchored at its original coordinate (never chained).
+  const lastVerifiedPlaceRef = useRef<ReverseGeocodeResult | null>(null);
 
   const isValid = (lat: number, lng: number) =>
     typeof lat === 'number' && !isNaN(lat) && typeof lng === 'number' && !isNaN(lng);
@@ -74,14 +77,26 @@ export function useReverseGeocode(options?: UseReverseGeocodeOptions) {
       setErrorMessage(null);
 
       try {
+        const geocodeStart = Date.now();
         const accuracyM =
           typeof options?.accuracyM === 'number' && Number.isFinite(options.accuracyM)
             ? options.accuracyM
             : undefined;
         const res = await reverseGeocode(lat, lng, controller.signal, accuracyM);
         if (!gateRef.current.isLatest(ticket)) return;
+        const reconciled = reconcilePlaceIdentity(lastVerifiedPlaceRef.current, res, { lat, lng });
+        lastVerifiedPlaceRef.current = reconciled.nextVerified;
         resolvedCoordsRef.current = { lat, lng };
-        setResultState(res);
+        setResultState(reconciled.result);
+        if (__DEV__) {
+          console.info('[LocationPerf] MATCH_CONFIDENCE_CALCULATED', {
+            durationMs: Date.now() - geocodeStart,
+            source: reconciled.result.source ?? null,
+            tier: reconciled.result.tier ?? null,
+            confidence: reconciled.result.confidence ?? null,
+            retainedIdentity: reconciled.retainedIdentity,
+          });
+        }
       } catch (err: any) {
         if (!gateRef.current.isLatest(ticket)) return;
         resolvedCoordsRef.current = null;
@@ -132,6 +147,13 @@ export function useReverseGeocode(options?: UseReverseGeocodeOptions) {
       cancelPending();
       gateRef.current.invalidate();
       resolvedCoordsRef.current = res ? { lat: res.lat, lng: res.lng } : null;
+      lastVerifiedPlaceRef.current =
+        res &&
+        (res.tier === 'place' || res.tier === 'building') &&
+        Boolean(res.name && res.name.trim()) &&
+        res.source !== 'coordinates'
+          ? res
+          : null;
       setIsError(false);
       setErrorMessage(null);
       setIsLoading(false);

@@ -12,7 +12,7 @@ import { trackLocationEvent } from '../location/locationTelemetry';
  * network) so callers fall back — it never throws except for the caller's own abort.
  */
 
-const PROXY_TIMEOUT_MS = 6000;
+const PROXY_TIMEOUT_MS = 4500;
 const BASE = '/bookings/address';
 
 export interface ProxyResolved {

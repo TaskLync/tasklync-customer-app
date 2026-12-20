@@ -59,6 +59,8 @@ export interface AddressConfirmSheetProps {
   onCollapsedHeightChange?: ((height: number) => void) | undefined;
   /** Opens the dedicated location-search bottom sheet when tapping the selected address area. */
   onOpenSearch?: (() => void) | undefined;
+  /** Disable KeyboardAvoidingView when the top map search input owns the keyboard so the sheet stays anchored at the bottom. */
+  disableKeyboardAvoid?: boolean | undefined;
 }
 
 export interface AddressConfirmPayload {
@@ -179,6 +181,7 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
   collapseKey,
   onCollapsedHeightChange,
   onOpenSearch,
+  disableKeyboardAvoid = false,
 }) => {
   const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
@@ -189,7 +192,6 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
   const initialInput = useMemo(() => sanitizeStreetCandidate(joinStreetParts(initialDetails)), [initialDetails]);
   const [houseStreet, setHouseStreet] = useState<string>(initialInput);
   const [label, setLabel] = useState<string>(initialLabel);
-  const [showInputError, setShowInputError] = useState(false);
   const [saved, setSaved] = useState(false);
   // Track whether the user manually typed since the last location update so manual edits aren't clobbered.
   const inputTouchedRef = useRef(false);
@@ -238,7 +240,6 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
     if (prevCoordKey !== coordKey || !inputTouchedRef.current) {
       inputTouchedRef.current = false;
       setHouseStreet(candidate);
-      setShowInputError(false);
       onDetailsChange?.(
         { house_unit: '', street: candidate, block_phase: '', area: '', landmark: '', instructions: '' },
         label
@@ -264,7 +265,6 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
   const handleChangeText = (text: string) => {
     inputTouchedRef.current = true;
     setHouseStreet(text);
-    if (showInputError && norm(text)) setShowInputError(false);
     emitDraft(text, label);
   };
 
@@ -382,15 +382,6 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
 
   const handleSave = async () => {
     if (!canSave || !reverseGeocodeResult) return;
-    // Allow saving when a verified named building/landmark (e.g. "Jinnah Hall A UAF") is present
-    // even without a separate street number — never force the user to type a fake street like "No".
-    if (!inputValue && !verifiedPlaceName) {
-      // The one thing the professional needs to find the door.
-      setShowInputError(true);
-      snapTo(1);
-      setTimeout(() => inputRef.current?.focus(), 250);
-      return;
-    }
     Keyboard.dismiss();
 
     const geocodedLine = reverseGeocodeResult.source === 'coordinates' ? '' : reverseGeocodeResult.address_line;
@@ -431,7 +422,12 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
     const confirmed = await onSaveAddress({
       label: finalLabel,
       custom_label: (PRESET_LABELS as readonly string[]).includes(finalLabel) ? undefined : finalLabel,
-      address_line: composeAddressLine(lineParts, baseLine) || verifiedPlaceName || inputValue,
+      address_line:
+        composeAddressLine(lineParts, baseLine) ||
+        verifiedPlaceName ||
+        inputValue ||
+        reverseGeocodeResult.city ||
+        `${reverseGeocodeResult.lat.toFixed(5)}, ${reverseGeocodeResult.lng.toFixed(5)}`,
       city: reverseGeocodeResult.city || '',
       country: reverseGeocodeResult.country || undefined,
       lat: reverseGeocodeResult.lat,
@@ -455,6 +451,7 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
   return (
     <KeyboardAvoidingView
       behavior="padding"
+      enabled={!disableKeyboardAvoid}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
       style={styles.keyboardContainer}
       pointerEvents="box-none"
@@ -552,33 +549,31 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
           </GestureDetector>
         </View>
 
-        {/* Expanded part: floating Street Name/Number input */}
+        {/* Expanded part: optional floating Street Name/Number input */}
         <Animated.View style={[styles.extraClip, extraStyle]} pointerEvents={expanded ? 'auto' : 'none'}>
           <View onLayout={onExtraLayout} style={styles.extra}>
             <FloatingAddressInput
               ref={inputRef}
-              label="Street Name/Number"
+              label="Street Name/Number (Optional)"
               value={houseStreet}
               placeholder={verifiedPlaceName && !houseStreet ? 'Street details unavailable' : undefined}
               placeholderTextColor={colors.neutralInkTertiary}
               onChangeText={handleChangeText}
               onFocus={() => snapTo(1)}
-              hasError={showInputError || inputTooLong}
+              hasError={inputTooLong}
               surfaceBackgroundColor={colors.neutralBg}
               maxLength={ADDRESS_INPUT_MAX + 20}
               autoCapitalize="words"
               autoCorrect={false}
               returnKeyType="done"
               onSubmitEditing={handleSave}
-              accessibilityLabel="Street Name/Number"
-              accessibilityHint="Helps the professional find your door"
+              accessibilityLabel="Street Name/Number (Optional)"
+              accessibilityHint="Optional. Helps the professional find your door"
               maxFontSizeMultiplier={1.3}
             />
-            {showInputError || inputTooLong ? (
+            {inputTooLong ? (
               <Text style={styles.errorLine} maxFontSizeMultiplier={1.3}>
-                {inputTooLong
-                  ? `Keep it under ${ADDRESS_INPUT_MAX} characters`
-                  : 'Add your house number and street so the professional can find you'}
+                Keep it under {ADDRESS_INPUT_MAX} characters
               </Text>
             ) : null}
 

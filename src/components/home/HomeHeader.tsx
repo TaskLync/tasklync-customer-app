@@ -44,62 +44,99 @@ export const HomeHeader = () => {
   // Dynamic address / GPS resolution respecting user selection
   const defaultAddress = addresses?.find((a) => a.is_default) || addresses?.[0];
 
-  const formatSavedAddressDisplay = (addr: {
+  const formatCompactAddress = (addr: {
     address_line?: string | null | undefined;
+    name?: string | null | undefined;
     landmark?: string | null | undefined;
     street?: string | null | undefined;
+    area?: string | null | undefined;
     custom_label?: string | null | undefined;
     label?: string | null | undefined;
     city?: string | null | undefined;
-  }) => {
-    const line = sanitizeAddressToken(addr.address_line);
-    const city = sanitizeAddressToken(addr.city);
-    const landmark = sanitizeAddressToken(addr.landmark);
-    const street = sanitizeAddressToken(addr.street);
-    const specific = landmark || street;
-    if (landmark && (!city || landmark.toLowerCase() !== city.toLowerCase())) return landmark;
-    if (line && (!city || line.toLowerCase() !== city.toLowerCase())) {
-      const firstSeg = sanitizeAddressToken(line.split(',')[0]);
-      if (firstSeg && (!city || firstSeg.toLowerCase() !== city.toLowerCase())) return firstSeg;
-      return line;
+  }): string => {
+    const clean = (v?: string | null) => {
+      const s = sanitizeAddressToken(v);
+      return s && s.toLowerCase() !== 'pakistan' ? s : '';
+    };
+    const city = clean(addr.city);
+    const landmark = clean(addr.landmark) || clean(addr.name);
+    const street = clean(addr.street);
+    const area = clean(addr.area);
+    const lineParts = clean(addr.address_line)
+      .split(',')
+      .map((p) => clean(p))
+      .filter((p) => Boolean(p) && p.toLowerCase() !== 'punjab');
+
+    const picked: string[] = [];
+    const pushUnique = (part: string) => {
+      if (!part) return;
+      const lower = part.toLowerCase();
+      if (picked.some((x) => x.toLowerCase() === lower || x.toLowerCase().includes(lower))) return;
+      picked.push(part);
+    };
+
+    // Priority: landmark/building -> street -> first readable address segments -> area -> city
+    if (landmark && landmark.toLowerCase() !== city.toLowerCase()) pushUnique(landmark);
+    if (picked.length < 2 && street && street.toLowerCase() !== city.toLowerCase()) pushUnique(street);
+    for (const seg of lineParts) {
+      if (picked.length >= 2) break;
+      if (seg.toLowerCase() === city.toLowerCase()) continue;
+      pushUnique(seg);
     }
-    if (specific && specific.toLowerCase() !== city.toLowerCase()) return specific;
-    return line || addr.custom_label || addr.label || city || 'Saved Address';
+    if (picked.length < 2 && area && area.toLowerCase() !== city.toLowerCase()) pushUnique(area);
+    if (picked.length < 2 && city) pushUnique(city);
+
+    if (picked.length > 0) return picked.join(', ');
+    return clean(addr.address_line) || city || clean(addr.custom_label) || clean(addr.label) || '';
   };
-  const savedAddressLine = defaultAddress ? formatSavedAddressDisplay(defaultAddress) : undefined;
+
+  const savedAddressLine = defaultAddress ? formatCompactAddress(defaultAddress) : '';
 
   const displayLocation = (() => {
-    // 1. Explicit address mode: the readable primary location of the saved address
+    // 1. Explicit active saved address (single source of truth after save/selection/restart)
     if (locationMode === 'address' && selectedAddress) {
-      return formatSavedAddressDisplay(selectedAddress);
+      return formatCompactAddress(selectedAddress) || 'Select your location';
     }
 
-    // 2. GPS mode: readable address resolved for the current coordinates (Google Maps Platform).
-    //    While it is still resolving / if nothing readable exists, show the city or a neutral label.
+    // 2. GPS mode with a verified resolved address
+    if ((currentLocation || location) && hasResolvedAddress && displayAddressLine) {
+      const compactGps = formatCompactAddress({
+        address_line: displayAddressLine,
+        city: cityName,
+      });
+      if (compactGps && (!cityName || compactGps.toLowerCase() !== cityName.trim().toLowerCase())) {
+        return compactGps;
+      }
+      // If GPS only yielded a bare city name, prefer the user's saved default address when available.
+      if (savedAddressLine) return savedAddressLine;
+      return compactGps || 'Current Location';
+    }
+
+    // 3. Saved default address (re-login, cold start, or GPS still resolving)
+    if (savedAddressLine) {
+      return savedAddressLine;
+    }
+
+    // 4. Bare city from GPS when no saved address exists yet
     if (currentLocation || location) {
-      if (hasResolvedAddress) return displayAddressLine;
       const validCity =
         cityName &&
         cityName !== 'Locating...' &&
         cityName !== 'Select location' &&
+        cityName !== 'Select your location' &&
         cityName !== 'Current Location'
           ? cityName
           : null;
       return validCity || 'Current Location';
     }
 
-    // 3. Initial locating state (only when location has never been resolved yet)
+    // 5. Initial locating state
     if (isLocating) {
       return 'Locating...';
     }
 
-    // 4. Default saved address fallback (e.g. permission denied)
-    if (savedAddressLine) {
-      return savedAddressLine;
-    }
-
-    // 5. Default unresolved fallback
-    return 'Select location';
+    // 6. No saved address & no location yet
+    return 'Select your location';
   })();
 
   const handleLocationPress = () => {

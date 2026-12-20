@@ -30,8 +30,8 @@ const BRAND_GREEN = '#16A34A';
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'Tasklync',
-  slug: 'tasklync',
-  owner: 'rankstops910s-team',
+  slug: 'uzair-sarwar',
+  owner: 'uzairsarwar410s-team',
   version: '1.0.0',
   scheme: 'tasklync',
   orientation: 'portrait',
@@ -176,7 +176,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     apiBaseUrl: process.env.API_BASE_URL,
     googleMapsKey: GOOGLE_MAPS_API_KEY,
      "eas": {
-        "projectId": "97f76505-cbf1-4499-89b5-0250bb73cd69"
+        "projectId": "9b8ff830-8e7a-4cf5-a8cf-d1b65c28eb42"
       }
   },
  

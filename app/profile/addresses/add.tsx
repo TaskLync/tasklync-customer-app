@@ -1,8 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, Keyboard, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Keyboard, ActivityIndicator, Dimensions, Platform, StatusBar } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeftIcon } from '../../../src/components/ui/Icon/icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   AddressPickerMap,
@@ -13,7 +12,7 @@ import { MapErrorBoundary } from '../../../src/components/address/MapErrorBounda
 import { RouteErrorBoundary } from '../../../src/components/feedback/RouteErrorBoundary';
 
 export { RouteErrorBoundary as ErrorBoundary };
-import { LocationSearchBottomSheet } from '../../../src/components/address/LocationSearchBottomSheet';
+import { InlineMapSearch } from '../../../src/components/address/InlineMapSearch';
 import { UseMyLocationButton } from '../../../src/components/address/UseMyLocationButton';
 import { AddressConfirmSheet, type AddressConfirmPayload } from '../../../src/components/address/AddressConfirmSheet';
 
@@ -144,7 +143,6 @@ export default function AddEditAddressScreen() {
   const { fetchLocation, acquireLocation, verifiedLocation, isFetching: isFetchingGPS, error: gpsError } =
     useCurrentLocation();
   const liveLocation = useLocationStore((s) => s.liveLocation);
-  const currentCity = useLocationStore((s) => s.currentCity);
   const permissionStatus = useLocationStore((s) => s.permissionStatus);
   const selectedAddress = useLocationStore((s) => s.selectedAddress);
   const setSelectedAddress = useLocationStore((s) => s.setSelectedAddress);
@@ -173,7 +171,33 @@ export default function AddEditAddressScreen() {
   );
   const [sheetHeight, setSheetHeight] = useState<number>(ESTIMATED_SHEET_HEIGHT + Math.max(insets.bottom, 12));
   const [collapseKey, setCollapseKey] = useState(0);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [fullScreenHeight, setFullScreenHeight] = useState<number>(() => Dimensions.get('window').height);
+  const [searchInputHeight, setSearchInputHeight] = useState(48);
+  // Synchronous refs eliminate the Android race where onLayout(shrunk) fires BEFORE keyboardDidShow.
+  const isSearchFocusedRef = useRef(false);
+  const keyboardVisibleRef = useRef(false);
+  const fullScreenWidthRef = useRef<number>(Dimensions.get('window').width);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      keyboardVisibleRef.current = true;
+      setKeyboardHeight(e.endCoordinates?.height ?? 0);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      keyboardVisibleRef.current = false;
+      isSearchFocusedRef.current = false;
+      setKeyboardHeight(0);
+      setIsSearchFocused(false);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const {
     result: geocodeResult,
@@ -193,9 +217,8 @@ export default function AddEditAddressScreen() {
     isDegraded: isSearchDegraded,
     recentSearches,
     selectPlace,
-    clearRecentSearches,
     reset: resetSearch,
-  } = usePlacesAutocomplete(350);
+  } = usePlacesAutocomplete(300);
 
   /** True once the customer moved the map / searched / pressed "my location" themselves. */
   const userInteractedRef = useRef<boolean>(Boolean(restoredDraft));
@@ -413,7 +436,7 @@ export default function AddEditAddressScreen() {
       if (!isUserGesture(meta)) return;
       userInteractedRef.current = true;
       Keyboard.dismiss();
-      setIsSearchOpen(false);
+      setIsSearchFocused(false);
       setCollapseKey((k) => k + 1); // the sheet steps out of the way while the customer pans
     },
     [isUserGesture]
@@ -449,14 +472,6 @@ export default function AddEditAddressScreen() {
     },
     [isUserGesture, persistDraft, setLastPickedCoords, triggerGeocode]
   );
-
-  const handleBack = () => {
-    Keyboard.dismiss();
-    // Explicit exit: do not resurrect this pin next time.
-    if (!isEditMode) setAddressDraft(null);
-    if (router.canGoBack()) router.back();
-    else router.replace('/(tabs)');
-  };
 
   const handleSelectPrediction = async (prediction: PlacePrediction) => {
     userInteractedRef.current = true;
@@ -505,40 +520,8 @@ export default function AddEditAddressScreen() {
       ...(details.source === 'google' ? { place_id: details.place_id } : {}),
     });
     resetSearch();
-    setIsSearchOpen(false);
-  };
-
-  const handleSelectSavedAddress = (address: Address) => {
-    userInteractedRef.current = true;
-    Keyboard.dismiss();
-    setIsSearchOpen(false);
-    if (!validateServiceArea({ lat: address.lat, lng: address.lng }).isServiceable) {
-      showAlert('Outside service area', SERVICE_UNAVAILABLE_MESSAGE);
-      resetSearch();
-      return;
-    }
-    showRegion(regionAt(address.lat, address.lng, CLOSE_DELTA), 'saved', true);
-    persistDraft(address.lat, address.lng);
-    setPinOrigin({
-      origin: 'saved',
-      point: { lat: address.lat, lng: address.lng },
-      accuracy: null,
-      placeId: address.place_id ?? null,
-    });
-    setMapBanner(null);
-    setGeocodeResult({
-      formatted_address: address.geocoded_address || address.address_line,
-      address_line: address.geocoded_address || address.address_line,
-      ...(address.landmark ? { name: address.landmark } : {}),
-      ...(address.street ? { street: address.street } : {}),
-      city: address.city || '',
-      country: address.country || '',
-      area: address.area,
-      lat: address.lat,
-      lng: address.lng,
-      ...(address.place_id ? { place_id: address.place_id } : {}),
-    });
-    resetSearch();
+    isSearchFocusedRef.current = false;
+    setIsSearchFocused(false);
   };
 
   /** "Use my current location" (floating button or the no-location screen). */
@@ -562,12 +545,12 @@ export default function AddEditAddressScreen() {
         timestamp: fix?.timestamp ?? null,
       });
     }
-    showRegion(regionAt(coords.lat, coords.lng, CLOSE_DELTA), 'gps', true, 500);
+    // Kick off reverse geocoding immediately in parallel with map camera animation (never wait for animation).
+    fetchImmediately(coords.lat, coords.lng, { force: true, accuracyM: accuracy });
+    showRegion(regionAt(coords.lat, coords.lng, CLOSE_DELTA), 'gps', true, 320);
     persistDraft(coords.lat, coords.lng);
     setPinOrigin({ origin: 'gps', point: coords, accuracy, placeId: null });
     setMapBanner(null);
-    // Force a fresh resolution so switching from a Places Search result back to GPS never reuses stale text.
-    fetchImmediately(coords.lat, coords.lng, { force: true, accuracyM: accuracy });
   };
 
   const handleRetryGeocode = useCallback(() => {
@@ -723,132 +706,189 @@ export default function AddEditAddressScreen() {
       ? detailsFromAddress(existingAddress)
       : undefined
     : restoredDraft?.details;
-  const biasCity =
-    (selectedAddress?.city && selectedAddress.city.trim()) ||
-    (currentCity && currentCity.trim()) ||
-    null;
   const mapBottom = Math.max(sheetHeight - SHEET_OVERLAP, 0);
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) : 0
+  );
+  const effectiveKeyboardReserve =
+    keyboardHeight > 0
+      ? keyboardHeight
+      : isSearchFocused && Platform.OS === 'android'
+      ? Math.round(fullScreenHeight * 0.36)
+      : 0;
+  const maxResultsHeight = Math.max(
+    120,
+    fullScreenHeight - effectiveKeyboardReserve - topInset - 10 - searchInputHeight - 24
+  );
+  // Keep the map + bottom address sheet strictly anchored at the TRUE full-screen bottom while the
+  // top search input owns the keyboard so Android's windowSoftInputMode="resize" never lifts the sheet.
+  const lockStageHeight = isSearchFocused && fullScreenHeight > 0;
 
   return (
-    <View style={styles.container}>
+    <View
+      style={styles.container}
+      onLayout={(e) => {
+        const { height, width } = e.nativeEvent.layout;
+        if (height <= 0) return;
+        const orientationChanged = Math.abs(width - fullScreenWidthRef.current) > 2;
+        if (orientationChanged) {
+          fullScreenWidthRef.current = width;
+          if (!isSearchFocusedRef.current && !keyboardVisibleRef.current) {
+            setFullScreenHeight(height);
+          }
+          return;
+        }
+        // NEVER shrink fullScreenHeight while search is focused or keyboard is visible/animating.
+        if (!isSearchFocusedRef.current && !keyboardVisibleRef.current) {
+          setFullScreenHeight((prev) => (height >= prev - 4 ? height : prev));
+        }
+      }}
+    >
       <ThemedStatusBar />
 
-      {/* Map (only once we know a real point) */}
-      {start.status === 'ready' ? (
-        <View style={[styles.mapArea, { bottom: mapBottom }]}>
-          <MapErrorBoundary>
-            <AddressPickerMap
-              ref={mapRef}
-              initialRegion={start.region}
-              onRegionChange={handleRegionChange}
-              onRegionChangeComplete={handleRegionChangeComplete}
-              showsUserLocation={permissionStatus === 'granted'}
-              isGeocoding={isGeocoding || isFetchingGPS}
-            />
-          </MapErrorBoundary>
-        </View>
-      ) : start.status === 'resolving' ? (
-        <View style={styles.placeholder} accessibilityLiveRegion="polite">
-          <ActivityIndicator size="small" color={colors.neutralInkSecondary} />
-          <Text style={styles.placeholderText} maxFontSizeMultiplier={1.3}>
-            Finding your location…
-          </Text>
-        </View>
-      ) : (
-        <View style={[styles.placeholder, styles.noLocation, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}>
-          <Text style={styles.noLocationTitle} maxFontSizeMultiplier={1.3}>
-            Where should the professional come?
-          </Text>
-          <Text style={styles.noLocationText} maxFontSizeMultiplier={1.3}>
-            Use your current location, or search for your area or street above.
-          </Text>
-          <View style={styles.noLocationAction}>
-            <UseMyLocationButton
-              variant="primary"
-              onLocationFound={handleGPSLocationFound}
-              onApproximateLocation={handleApproximateFromButton}
-              acquireLocation={acquireLocation}
-              fetchLocation={fetchLocation}
-              isFetching={isFetchingGPS}
-              error={gpsError}
-            />
+      {/* Anchored full-screen stage: map + GPS button + bottom address sheet */}
+      <View
+        style={
+          lockStageHeight
+            ? [styles.stageLocked, { height: fullScreenHeight }]
+            : styles.stageFill
+        }
+        pointerEvents={isSearchFocused ? 'none' : 'auto'}
+      >
+        {/* Map (only once we know a real point) */}
+        {start.status === 'ready' ? (
+          <View style={[styles.mapArea, { bottom: mapBottom }]}>
+            <MapErrorBoundary>
+              <AddressPickerMap
+                ref={mapRef}
+                initialRegion={start.region}
+                onRegionChange={handleRegionChange}
+                onRegionChangeComplete={handleRegionChangeComplete}
+                showsUserLocation={permissionStatus === 'granted'}
+                isGeocoding={isGeocoding || isFetchingGPS}
+              />
+            </MapErrorBoundary>
           </View>
-        </View>
+        ) : start.status === 'resolving' ? (
+          <View style={styles.placeholder} accessibilityLiveRegion="polite">
+            <ActivityIndicator size="small" color={colors.neutralInkSecondary} />
+            <Text style={styles.placeholderText} maxFontSizeMultiplier={1.3}>
+              Finding your location…
+            </Text>
+          </View>
+        ) : (
+          <View style={[styles.placeholder, styles.noLocation, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}>
+            <Text style={styles.noLocationTitle} maxFontSizeMultiplier={1.3}>
+              Where should the professional come?
+            </Text>
+            <Text style={styles.noLocationText} maxFontSizeMultiplier={1.3}>
+              Use your current location, or search for your area or street above.
+            </Text>
+            <View style={styles.noLocationAction}>
+              <UseMyLocationButton
+                variant="primary"
+                onLocationFound={handleGPSLocationFound}
+                onApproximateLocation={handleApproximateFromButton}
+                acquireLocation={acquireLocation}
+                fetchLocation={fetchLocation}
+                isFetching={isFetchingGPS}
+                error={gpsError}
+              />
+            </View>
+          </View>
+        )}
+
+        {start.status === 'ready' && (
+          <>
+            <View style={[styles.floatingGPSContainer, { bottom: sheetHeight + 12 }]}>
+              <UseMyLocationButton
+                onLocationFound={handleGPSLocationFound}
+                onApproximateLocation={handleApproximateFromButton}
+                acquireLocation={acquireLocation}
+                fetchLocation={fetchLocation}
+                isFetching={isFetchingGPS}
+                error={gpsError}
+              />
+            </View>
+
+            <AddressConfirmSheet
+              reverseGeocodeResult={geocodeResult}
+              isGeocoding={isGeocoding || isFetchingGPS}
+              geocodingError={geocodeError}
+              onRetryGeocode={handleRetryGeocode}
+              savedAddresses={addresses}
+              currentAddressId={editingAddressId}
+              isEditMode={isEditMode}
+              initialLabel={existingAddress?.label || restoredDraft?.label || 'Home'}
+              initialDetails={initialDetails}
+              onDetailsChange={handleDetailsChange}
+              isSaving={isSaving}
+              onSaveAddress={handleSaveAddress}
+              onDeleteAddress={isEditMode ? handleDeleteAddress : undefined}
+              collapseKey={collapseKey}
+              onCollapsedHeightChange={setSheetHeight}
+              disableKeyboardAvoid={isSearchFocused}
+            />
+          </>
+        )}
+      </View>
+
+      {/* Tap-outside backdrop while top search is active (closes keyboard & results without moving the pin) */}
+      {isSearchFocused && (
+        <Pressable
+          style={styles.searchBackdrop}
+          onPress={() => {
+            Keyboard.dismiss();
+            isSearchFocusedRef.current = false;
+            setIsSearchFocused(false);
+          }}
+          accessibilityLabel="Dismiss search"
+        />
       )}
 
-      {/* Top: clean back button only — permanent search bar removed for distraction-free map */}
-      <SafeAreaView edges={['top']} style={styles.topSafeArea} pointerEvents="box-none">
-        <View style={styles.topBarRow} pointerEvents="box-none">
-          <Pressable
-            onPress={handleBack}
-            style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-          >
-            <ArrowLeftIcon size={20} color={colors.neutralInk} strokeWidth={2.4} />
-          </Pressable>
-        </View>
+      {/* Top: Direct inDrive-inspired search input strictly inside safe area insets */}
+      <View
+        style={[
+          styles.topSafeArea,
+          {
+            paddingTop: topInset + 10,
+            paddingLeft: Math.max(insets.left, 16),
+            paddingRight: Math.max(insets.right, 16),
+          },
+        ]}
+        pointerEvents="box-none"
+      >
+        <InlineMapSearch
+          query={query}
+          onChangeQuery={setQuery}
+          onClearQuery={resetSearch}
+          predictions={predictions}
+          recentSearches={recentSearches}
+          isLoading={isSearching}
+          isError={isSearchError}
+          isDegraded={isSearchDegraded}
+          isFocused={isSearchFocused}
+          onFocus={() => {
+            isSearchFocusedRef.current = true;
+            setIsSearchFocused(true);
+          }}
+          onBlur={() => {
+            // Keep focused state cleared on keyboard hide; short delay lets result taps land first.
+          }}
+          onSelectPrediction={handleSelectPrediction}
+          maxResultsHeight={maxResultsHeight}
+          onInputLayout={setSearchInputHeight}
+        />
 
-        {Boolean(mapBanner) && !isSearchOpen && start.status === 'ready' && (
+        {Boolean(mapBanner) && !isSearchFocused && start.status === 'ready' && (
           <View style={styles.mapBanner} pointerEvents="none" accessibilityLiveRegion="polite">
             <Text style={styles.mapBannerText} maxFontSizeMultiplier={1.3}>
               {mapBanner}
             </Text>
           </View>
         )}
-      </SafeAreaView>
-
-      {start.status === 'ready' && (
-        <>
-          <View style={[styles.floatingGPSContainer, { bottom: sheetHeight + 12 }]}>
-            <UseMyLocationButton
-              onLocationFound={handleGPSLocationFound}
-              onApproximateLocation={handleApproximateFromButton}
-              acquireLocation={acquireLocation}
-              fetchLocation={fetchLocation}
-              isFetching={isFetchingGPS}
-              error={gpsError}
-            />
-          </View>
-
-          <AddressConfirmSheet
-            reverseGeocodeResult={geocodeResult}
-            isGeocoding={isGeocoding || isFetchingGPS}
-            geocodingError={geocodeError}
-            onRetryGeocode={handleRetryGeocode}
-            savedAddresses={addresses}
-            currentAddressId={editingAddressId}
-            isEditMode={isEditMode}
-            initialLabel={existingAddress?.label || restoredDraft?.label || 'Home'}
-            initialDetails={initialDetails}
-            onDetailsChange={handleDetailsChange}
-            isSaving={isSaving}
-            onSaveAddress={handleSaveAddress}
-            onDeleteAddress={isEditMode ? handleDeleteAddress : undefined}
-            collapseKey={collapseKey}
-            onCollapsedHeightChange={setSheetHeight}
-            onOpenSearch={() => setIsSearchOpen(true)}
-          />
-        </>
-      )}
-
-      <LocationSearchBottomSheet
-        visible={isSearchOpen}
-        query={query}
-        onChangeQuery={setQuery}
-        onClearQuery={resetSearch}
-        predictions={predictions}
-        recentSearches={recentSearches}
-        savedAddresses={addresses}
-        isLoading={isSearching}
-        isError={isSearchError}
-        isDegraded={isSearchDegraded}
-        biasCity={biasCity}
-        onClose={() => setIsSearchOpen(false)}
-        onSelectPrediction={handleSelectPrediction}
-        onSelectSavedAddress={handleSelectSavedAddress}
-        onClearRecentSearches={clearRecentSearches}
-      />
+      </View>
     </View>
   );
 }
@@ -858,6 +898,21 @@ const createStyles = ({ colors }: AppTheme) =>
     container: {
       flex: 1,
       backgroundColor: colors.neutralBg,
+      overflow: 'hidden',
+    },
+    stageFill: {
+      flex: 1,
+    },
+    stageLocked: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+    },
+    searchBackdrop: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: 'rgba(0,0,0,0.08)',
+      zIndex: 28,
     },
     mapArea: {
       position: 'absolute',
@@ -905,10 +960,8 @@ const createStyles = ({ colors }: AppTheme) =>
       top: 0,
       left: 0,
       right: 0,
-      zIndex: 30,
-      elevation: 30,
-      paddingHorizontal: 16,
-      paddingTop: 8,
+      zIndex: 50,
+      elevation: 50,
     },
     topBarRow: {
       flexDirection: 'row',

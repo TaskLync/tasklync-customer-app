@@ -68,8 +68,19 @@ const DEFAULT_TARGET_ACCURACY_METERS = LOCATION_THRESHOLDS.pin.targetAccuracyM; 
 const DEFAULT_MAX_ACCEPTABLE_ACCURACY_METERS = LOCATION_THRESHOLDS.pin.maxAccuracyM; // 35 m
 const DEFAULT_TIMEOUT_MS = 9000;
 const DEFAULT_MAX_AGE_MS = LOCATION_THRESHOLDS.pin.maxAgeMs; // 10 s
+/** Reuse a very recent, accurate Fused Location Provider fix immediately without cold-starting GPS. */
+const FAST_CACHE_MAX_AGE_MS = 30_000;
+/** After this wait, accept a consistent fix within maxAcceptableAccuracyMeters instead of holding until timeoutMs. */
+const EARLY_ACCEPT_MS = 1500;
 /** With approximate permission, waiting for a street-level fix is pointless: give up quickly. */
 const APPROXIMATE_PERMISSION_TIMEOUT_MS = 4000;
+
+declare const __DEV__: boolean | undefined;
+function devPerf(event: string, data: Record<string, unknown>): void {
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.info(`[LocationPerf] ${event}`, data);
+  }
+}
 
 const toVerified = (loc: Location.LocationObject): VerifiedLocation => ({
   lat: loc.coords.latitude,
@@ -232,12 +243,22 @@ export const locationService = {
     if (existing) return existing;
 
     const acquisition = (async (): Promise<FreshLocationResult> => {
+      const startedAt = Date.now();
       let watcherSubscription: Location.LocationSubscription | null = null;
       let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+      let earlyAcceptTimer: ReturnType<typeof setTimeout> | null = null;
+
+      devPerf('LOCATION_REQUEST_STARTED', { targetM: targetAccuracyMeters, maxM: maxAcceptableAccuracyMeters, timeoutMs });
 
       try {
         // Step 1: Validate permissions & hardware providers
         const state = await this.checkLocationState();
+        devPerf('LOCATION_PERMISSION_RESOLVED', {
+          durationMs: Date.now() - startedAt,
+          granted: state.granted,
+          servicesEnabled: state.servicesEnabled,
+          precision: state.precision,
+        });
 
         if (!state.servicesEnabled) {
           const disabled: FreshLocationResult = {
@@ -280,6 +301,42 @@ export const locationService = {
         const approximateOnly = state.precision === 'approximate';
         const effectiveTimeoutMs = approximateOnly ? Math.min(timeoutMs, APPROXIMATE_PERMISSION_TIMEOUT_MS) : timeoutMs;
 
+        // Step 1b: Instant fast-path using OS last-known fix when it is fresh AND accurate.
+        // Avoids a 3–9 s GNSS cold start when the Fused Location Provider already has a good fix.
+        if (!approximateOnly) {
+          const cacheStart = Date.now();
+          try {
+            const last = await Location.getLastKnownPositionAsync({
+              maxAge: FAST_CACHE_MAX_AGE_MS,
+              requiredAccuracy: maxAcceptableAccuracyMeters,
+            });
+            if (last?.coords) {
+              const candidate = toVerified(last);
+              const ageMs = Date.now() - candidate.timestamp;
+              const usable =
+                Number.isFinite(candidate.lat) &&
+                Number.isFinite(candidate.lng) &&
+                !(candidate.lat === 0 && candidate.lng === 0) &&
+                candidate.accuracy <= maxAcceptableAccuracyMeters &&
+                ageMs <= FAST_CACHE_MAX_AGE_MS &&
+                (allowMock || !candidate.isMocked);
+              devPerf('LAST_KNOWN_LOCATION_RECEIVED', {
+                durationMs: Date.now() - cacheStart,
+                ageMs,
+                accuracyM: candidate.accuracy,
+                accepted: usable,
+              });
+              if (usable) {
+                return { success: true, location: candidate, precision: state.precision };
+              }
+            } else {
+              devPerf('LAST_KNOWN_LOCATION_RECEIVED', { durationMs: Date.now() - cacheStart, accepted: false });
+            }
+          } catch {
+            // Fall through to fresh acquisition
+          }
+        }
+
         // Step 2: Progressive GPS convergence acquisition
         return await new Promise<FreshLocationResult>((resolve) => {
           let hasSettled = false;
@@ -291,6 +348,10 @@ export const locationService = {
             if (timeoutTimer) {
               clearTimeout(timeoutTimer);
               timeoutTimer = null;
+            }
+            if (earlyAcceptTimer) {
+              clearTimeout(earlyAcceptTimer);
+              earlyAcceptTimer = null;
             }
             if (watcherSubscription) {
               watcherSubscription.remove();
@@ -305,7 +366,7 @@ export const locationService = {
             resolve(result);
           };
 
-          const evaluateSample = (loc: Location.LocationObject) => {
+          const evaluateSample = (loc: Location.LocationObject, origin: 'watcher' | 'oneshot') => {
             if (hasSettled || !loc || !loc.coords) return;
             const { latitude, longitude, accuracy } = loc.coords;
 
@@ -330,19 +391,43 @@ export const locationService = {
             const previous = lastSample;
             lastSample = candidate;
 
-            // Immediate resolution only for a precise-permission fix at target accuracy that is
+            // Immediate resolution for a precise-permission fix at target accuracy that is
             // not an outlier relative to the previous sample in this acquisition.
             if (!approximateOnly && canSettleImmediately(candidate, previous, targetAccuracyMeters)) {
+              devPerf('FRESH_LOCATION_RECEIVED', {
+                durationMs: Date.now() - startedAt,
+                accuracyM: candidate.accuracy,
+                source: origin,
+              });
               settle({ success: true, location: candidate, precision: state.precision });
+              return;
+            }
+
+            // Early-accept indoor/urban fixes within maxAcceptableAccuracyMeters after EARLY_ACCEPT_MS
+            // instead of forcing the user to wait the full 9 s timeout when a usable fix is already in hand.
+            if (!approximateOnly && candidate.accuracy <= maxAcceptableAccuracyMeters && !earlyAcceptTimer) {
+              const remaining = Math.max(0, EARLY_ACCEPT_MS - (Date.now() - startedAt));
+              earlyAcceptTimer = setTimeout(() => {
+                if (hasSettled) return;
+                const best = pickBestConsistentSample(samples) as VerifiedLocation | null;
+                if (best && best.accuracy <= maxAcceptableAccuracyMeters) {
+                  devPerf('FRESH_LOCATION_RECEIVED', {
+                    durationMs: Date.now() - startedAt,
+                    accuracyM: best.accuracy,
+                    source: 'early_accept',
+                  });
+                  settle({ success: true, location: best, precision: state.precision });
+                }
+              }, remaining);
             }
           };
 
-          // Step 3: Start hardware watcher (honours the caller's dialog policy)
+          // Step 3: Start hardware watcher (use High on Android for faster Fused Location lock)
           const accuracyMode = approximateOnly
             ? Location.Accuracy.Balanced
             : Platform.OS === 'ios'
             ? Location.Accuracy.BestForNavigation
-            : Location.Accuracy.Highest;
+            : Location.Accuracy.High;
 
           Location.watchPositionAsync(
             {
@@ -351,7 +436,7 @@ export const locationService = {
               distanceInterval: 0,
               mayShowUserSettingsDialog,
             },
-            (location) => evaluateSample(location)
+            (location) => evaluateSample(location, 'watcher')
           )
             .then((subscription) => {
               if (hasSettled) {
@@ -366,7 +451,7 @@ export const locationService = {
 
           // Step 4: Parallel one-shot racer in case watchPositionAsync is delayed
           Location.getCurrentPositionAsync({ accuracy: accuracyMode })
-            .then((oneShot) => evaluateSample(oneShot))
+            .then((oneShot) => evaluateSample(oneShot, 'oneshot'))
             .catch(() => {
               // Ignore one-shot failure; watcher continues
             });

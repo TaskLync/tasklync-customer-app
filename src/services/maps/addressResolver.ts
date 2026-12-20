@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import type { ReverseGeocodeResult } from '../../types/address.types';
 import {
   googleCandidates,
+  haversineM,
   isWeakAddressTier,
   nearbyPlacesCandidates,
   sanitizeAddressToken,
@@ -30,12 +31,14 @@ import { createSharedRequests } from '../../utils/sharedRequest';
  * waiting on it has given up.
  */
 
-const GOOGLE_TIMEOUT_MS = 6000;
+const GOOGLE_TIMEOUT_MS = 4000;
 /** Google content cached briefly (Maps Platform terms). */
 const GOOGLE_CACHE_TTL_MS = 30 * 60 * 1000;
 const NATIVE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 /** Weak city/locality fallbacks are cached only briefly so a transient miss never sticks as a bare city. */
 const WEAK_CACHE_TTL_MS = 2 * 60 * 1000;
+/** Reuse a non-weak, same-accuracy-band cached result within this radius to absorb minor GPS drift. */
+const SPATIAL_CACHE_RADIUS_M = 15;
 const CACHE_MAX = 200;
 const WEAK_TIERS: AddressTier[] = ['locality', 'city'];
 const TIER_RANK: Record<AddressTier, number> = {
@@ -61,9 +64,27 @@ function devLog(label: string, payload: Record<string, unknown>): void {
   }
 }
 
-const cache = new Map<string, { at: number; ttl: number; value: ReverseGeocodeResult }>();
+const cache = new Map<string, { at: number; ttl: number; lat: number; lng: number; band: string; weak: boolean; value: ReverseGeocodeResult }>();
 /** Identical concurrent lookups share one request; it is cancelled once nobody waits for it. */
 const inflight = createSharedRequests<ReverseGeocodeResult>();
+
+function findSpatialCacheHit(lat: number, lng: number, band: string, now: number): ReverseGeocodeResult | null {
+  let bestDist = SPATIAL_CACHE_RADIUS_M + 0.01;
+  let best: ReverseGeocodeResult | null = null;
+  for (const [k, entry] of cache.entries()) {
+    if (now - entry.at >= entry.ttl) {
+      cache.delete(k);
+      continue;
+    }
+    if (entry.weak || entry.band !== band) continue;
+    const d = haversineM(lat, lng, entry.lat, entry.lng);
+    if (d <= SPATIAL_CACHE_RADIUS_M && d < bestDist) {
+      bestDist = d;
+      best = entry.value;
+    }
+  }
+  return best;
+}
 
 function accuracySuffix(accuracyM?: number): string {
   if (accuracyM === undefined || !Number.isFinite(accuracyM)) return '';
@@ -556,15 +577,26 @@ export async function resolveAddress(
   }
   if (signal?.aborted) throw abortError();
 
+  const startedAt = Date.now();
+  const band = accuracySuffix(accuracyM);
   const key = cacheKey(lat, lng, accuracyM);
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < hit.ttl) {
+  if (hit && startedAt - hit.at < hit.ttl) {
     // refresh LRU position; always report the exact coordinates that were asked for
     cache.delete(key);
     cache.set(key, hit);
+    devLog('REVERSE_GEOCODING_COMPLETED', { cache: 'exact_hit', durationMs: Date.now() - startedAt, tier: hit.value.tier ?? null });
     return { ...hit.value, lat, lng };
   }
 
+  // Absorb small (<= 15 m) GPS wobble without hitting Google/backend again, while keeping adjacent buildings distinct.
+  const spatialHit = findSpatialCacheHit(lat, lng, band, startedAt);
+  if (spatialHit) {
+    devLog('REVERSE_GEOCODING_COMPLETED', { cache: 'spatial_hit', durationMs: Date.now() - startedAt, tier: spatialHit.tier ?? null });
+    return { ...spatialHit, lat, lng };
+  }
+
+  devLog('REVERSE_GEOCODING_STARTED', { cache: 'miss', band: band || 'none' });
   const value = await inflight.run(
     key,
     (sharedSignal) =>
@@ -578,9 +610,16 @@ export async function resolveAddress(
             : v.source === 'google'
             ? GOOGLE_CACHE_TTL_MS
             : NATIVE_CACHE_TTL_MS;
-          cache.set(key, { at: Date.now(), ttl, value: v });
+          cache.set(key, { at: Date.now(), ttl, lat, lng, band, weak: isWeak, value: v });
           while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
         }
+        devLog('REVERSE_GEOCODING_COMPLETED', {
+          cache: 'miss',
+          durationMs: Date.now() - startedAt,
+          provider: v.source ?? 'none',
+          tier: v.tier ?? null,
+          confidence: v.confidence ?? null,
+        });
         return v;
       }),
     signal

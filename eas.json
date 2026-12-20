@@ -25,7 +25,7 @@
       "env": {
         "EAS_BUILD_NPM_CONFIG_LEGACY_PEER_DEPS": "true",
         "API_BASE_URL": "https://api.tasklync.pk/api/v1",
-        "EAS_PROJECT_ID": "97f76505-cbf1-4499-89b5-0250bb73cd69",
+        "EAS_PROJECT_ID": "9b8ff830-8e7a-4cf5-a8cf-d1b65c28eb42",
         "EXPO_PUBLIC_DEMAND_SURGE_ENABLED": "false"
       }
     },
