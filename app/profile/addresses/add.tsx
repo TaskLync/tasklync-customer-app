@@ -42,7 +42,8 @@ import {
 } from '../../../src/utils/initialMapLocation';
 import { trackLocationEvent } from '../../../src/services/location/locationTelemetry';
 
-import { Address, PlacePrediction, MapRegion } from '../../../src/types/address.types';
+import { Address, PlacePrediction, NearbyPoi, NearbyPoiCategory, MapRegion } from '../../../src/types/address.types';
+import { discoverNearbyPois } from '../../../src/services/maps/places.service';
 import type { VerifiedLocation } from '../../../src/types/location.types';
 import { radius, shadows, fontFamily } from '../../../src/design';
 import { validateServiceArea, SERVICE_UNAVAILABLE_MESSAGE } from '../../../src/config/serviceArea.config';
@@ -219,6 +220,54 @@ export default function AddEditAddressScreen() {
     selectPlace,
     reset: resetSearch,
   } = usePlacesAutocomplete(300);
+
+  // Lazy, granular nearby POI discovery (only fetched while top search is focused with empty query).
+  const [nearbyPois, setNearbyPois] = useState<NearbyPoi[]>([]);
+  const [isNearbyLoading, setIsNearbyLoading] = useState(false);
+  const [nearbyCategory, setNearbyCategory] = useState<NearbyPoiCategory>('all');
+  const nearbyAbortRef = useRef<AbortController | null>(null);
+  const nearbyGateRef = useRef(createRequestGate());
+
+  useEffect(() => {
+    if (!isSearchFocused || query.trim().length > 0) {
+      nearbyAbortRef.current?.abort();
+      setIsNearbyLoading(false);
+      return;
+    }
+    const anchor =
+      useLocationStore.getState().lastPickedCoords ??
+      (startRef.current.status === 'ready'
+        ? { lat: startRef.current.region.latitude, lng: startRef.current.region.longitude }
+        : null);
+    if (!anchor) return;
+
+    nearbyAbortRef.current?.abort();
+    const controller = new AbortController();
+    nearbyAbortRef.current = controller;
+    const ticket = nearbyGateRef.current.next();
+    setIsNearbyLoading(true);
+
+    discoverNearbyPois(anchor.lat, anchor.lng, {
+      radiusM: nearbyCategory === 'all' ? 250 : 400,
+      category: nearbyCategory,
+      signal: controller.signal,
+    })
+      .then((pois) => {
+        if (!nearbyGateRef.current.isLatest(ticket)) return;
+        setNearbyPois(pois);
+      })
+      .catch(() => {
+        if (!nearbyGateRef.current.isLatest(ticket)) return;
+        setNearbyPois([]);
+      })
+      .finally(() => {
+        if (nearbyGateRef.current.isLatest(ticket)) setIsNearbyLoading(false);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [isSearchFocused, query, nearbyCategory]);
 
   /** True once the customer moved the map / searched / pressed "my location" themselves. */
   const userInteractedRef = useRef<boolean>(Boolean(restoredDraft));
@@ -523,6 +572,45 @@ export default function AddEditAddressScreen() {
     isSearchFocusedRef.current = false;
     setIsSearchFocused(false);
   };
+
+  const handleSelectNearbyPoi = useCallback(
+    (poi: NearbyPoi) => {
+      userInteractedRef.current = true;
+      Keyboard.dismiss();
+      if (!validateServiceArea({ lat: poi.lat, lng: poi.lng }).isServiceable) {
+        showAlert('Outside service area', SERVICE_UNAVAILABLE_MESSAGE);
+        return;
+      }
+      const cleanName = stripLeadingPlusCode(poi.name);
+      const cleanLine = composeSelectedPlaceAddress(cleanName, poi.formatted_address);
+      showRegion(regionAt(poi.lat, poi.lng, CLOSE_DELTA), 'search', true);
+      persistDraft(poi.lat, poi.lng);
+      setPinOrigin({
+        origin: 'search',
+        point: { lat: poi.lat, lng: poi.lng },
+        accuracy: null,
+        placeId: poi.place_id,
+      });
+      setMapBanner(null);
+      setGeocodeResult({
+        formatted_address: cleanLine,
+        address_line: cleanLine,
+        ...(cleanName ? { name: cleanName } : {}),
+        city: geocodeResult?.city || '',
+        country: geocodeResult?.country || 'Pakistan',
+        lat: poi.lat,
+        lng: poi.lng,
+        source: 'search',
+        tier: 'place',
+        confidence: 'high',
+        place_id: poi.place_id,
+      });
+      resetSearch();
+      isSearchFocusedRef.current = false;
+      setIsSearchFocused(false);
+    },
+    [geocodeResult?.city, geocodeResult?.country, persistDraft, resetSearch, setGeocodeResult, setPinOrigin, showRegion]
+  );
 
   /** "Use my current location" (floating button or the no-location screen). */
   const handleGPSLocationFound = (coords: { lat: number; lng: number }, fix?: VerifiedLocation) => {
@@ -865,6 +953,11 @@ export default function AddEditAddressScreen() {
           onClearQuery={resetSearch}
           predictions={predictions}
           recentSearches={recentSearches}
+          nearbyPois={nearbyPois}
+          isNearbyLoading={isNearbyLoading}
+          nearbyCategory={nearbyCategory}
+          onChangeNearbyCategory={setNearbyCategory}
+          onSelectNearbyPoi={handleSelectNearbyPoi}
           isLoading={isSearching}
           isError={isSearchError}
           isDegraded={isSearchDegraded}

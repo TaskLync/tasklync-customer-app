@@ -80,6 +80,23 @@ export interface PlacePrediction {
   source?: 'google' | 'native' | undefined;
   /** Offline / native geocoder match: an area, not a confirmed place. */
   approximate?: boolean | undefined;
+  /** Straight-line distance from the active map pin / user position when supplied by Google. */
+  distance_m?: number | undefined;
+  /** Google Place types returned with the prediction. */
+  types?: string[] | undefined;
+}
+
+export type NearbyPoiCategory = 'all' | 'food' | 'restroom' | 'campus' | 'health' | 'shop' | 'atm';
+
+export interface NearbyPoi {
+  place_id: string;
+  name: string;
+  formatted_address: string;
+  lat: number;
+  lng: number;
+  distance_m: number;
+  types: string[];
+  category: Exclude<NearbyPoiCategory, 'all'> | 'place';
 }
 
 export interface PlaceDetails {

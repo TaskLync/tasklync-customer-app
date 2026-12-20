@@ -5,6 +5,7 @@ import {
   Keyboard,
   ListRenderItem,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -18,7 +19,7 @@ import {
   LocationOffIcon,
   SearchIcon,
 } from '../ui/Icon/icons';
-import type { PlacePrediction } from '../../types/address.types';
+import type { NearbyPoi, NearbyPoiCategory, PlacePrediction } from '../../types/address.types';
 import { fontFamily } from '../../design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 
@@ -28,6 +29,12 @@ export interface InlineMapSearchProps {
   onClearQuery: () => void;
   predictions: PlacePrediction[];
   recentSearches: PlacePrediction[];
+  /** Optional granular nearby POIs around the current map pin (shown when focused with empty query). */
+  nearbyPois?: NearbyPoi[] | undefined;
+  isNearbyLoading?: boolean | undefined;
+  nearbyCategory?: NearbyPoiCategory | undefined;
+  onChangeNearbyCategory?: ((cat: NearbyPoiCategory) => void) | undefined;
+  onSelectNearbyPoi?: ((poi: NearbyPoi) => void) | undefined;
   isLoading: boolean;
   isError: boolean;
   isDegraded: boolean;
@@ -39,6 +46,21 @@ export interface InlineMapSearchProps {
   maxResultsHeight: number;
   /** Measure bottom edge of the search input so parent can bound results above keyboard. */
   onInputLayout?: ((height: number) => void) | undefined;
+}
+
+const NEARBY_CHIPS: Array<{ key: NearbyPoiCategory; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'food', label: 'Food' },
+  { key: 'restroom', label: 'Restroom' },
+  { key: 'shop', label: 'Shop' },
+  { key: 'health', label: 'Health' },
+  { key: 'atm', label: 'ATM' },
+];
+
+function formatDistance(meters: number | undefined): string | null {
+  if (typeof meters !== 'number' || !Number.isFinite(meters) || meters < 0) return null;
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(1)} km`;
 }
 
 function renderHighlightedText(
@@ -61,11 +83,12 @@ function renderHighlightedText(
 }
 
 /**
- * Direct, inDrive-inspired top map search input with inline autocomplete dropdown.
+ * Direct, inDrive-inspired top map search input with inline autocomplete & granular nearby POI discovery.
  *
  * - Minimal light-grey surface using TaskLync's existing tokens (`neutralFill`), moderate 13dp radius.
- * - No extra modal, no separate search screen, no nested popup card.
- * - Renders results directly underneath inside a bounded, keyboard-safe scrollable FlatList.
+ * - Focused + empty query: compact nearby category chips + real granular Google POIs around the pin
+ *   (buildings, entrances, canteens, shops, restrooms, ATMs) with exact distance, plus recent searches.
+ * - Active typing: live Google Places suggestions with distance cue & matched-text highlighting.
  */
 export const InlineMapSearch: React.FC<InlineMapSearchProps> = ({
   query,
@@ -73,6 +96,11 @@ export const InlineMapSearch: React.FC<InlineMapSearchProps> = ({
   onClearQuery,
   predictions,
   recentSearches,
+  nearbyPois = [],
+  isNearbyLoading = false,
+  nearbyCategory = 'all',
+  onChangeNearbyCategory,
+  onSelectNearbyPoi,
   isLoading,
   isError,
   isDegraded,
@@ -89,21 +117,25 @@ export const InlineMapSearch: React.FC<InlineMapSearchProps> = ({
 
   const cleanQuery = query.trim();
   const isQueryActive = cleanQuery.length >= 2;
-  const showRecents = isFocused && cleanQuery.length === 0 && recentSearches.length > 0;
-  const showDropdown = isFocused && (isQueryActive || showRecents);
+  const showNearbyPanel = isFocused && cleanQuery.length === 0 && Boolean(onSelectNearbyPoi);
+  const showRecentsOnly = !showNearbyPanel && isFocused && cleanQuery.length === 0 && recentSearches.length > 0;
+  const showDropdown = isFocused && (isQueryActive || showNearbyPanel || showRecentsOnly);
+
   const items = useMemo(
-    () => (isQueryActive ? predictions : showRecents ? recentSearches : []),
-    [isQueryActive, predictions, showRecents, recentSearches]
+    () => (isQueryActive ? predictions : showRecentsOnly ? recentSearches : []),
+    [isQueryActive, predictions, showRecentsOnly, recentSearches]
   );
 
-  const hasGoogleResults = isQueryActive && predictions.some((p) => p.source === 'google');
+  const hasGoogleResults =
+    (isQueryActive && predictions.some((p) => p.source === 'google')) ||
+    (showNearbyPanel && nearbyPois.length > 0);
 
   const handleClear = useCallback(() => {
     onClearQuery();
     inputRef.current?.focus();
   }, [onClearQuery]);
 
-  const handleSelect = useCallback(
+  const handleSelectPrediction = useCallback(
     (item: PlacePrediction) => {
       Keyboard.dismiss();
       inputRef.current?.blur();
@@ -112,25 +144,35 @@ export const InlineMapSearch: React.FC<InlineMapSearchProps> = ({
     [onSelectPrediction]
   );
 
+  const handleSelectPoi = useCallback(
+    (poi: NearbyPoi) => {
+      Keyboard.dismiss();
+      inputRef.current?.blur();
+      onSelectNearbyPoi?.(poi);
+    },
+    [onSelectNearbyPoi]
+  );
+
   const keyExtractor = useCallback(
     (item: PlacePrediction, index: number) => item.place_id || `${item.description}-${index}`,
     []
   );
 
-  const renderItem: ListRenderItem<PlacePrediction> = useCallback(
+  const renderPredictionItem: ListRenderItem<PlacePrediction> = useCallback(
     ({ item, index }) => {
       const primary = item.primary_text || item.description;
       const secondary = item.secondary_text || '';
+      const distLabel = formatDistance(item.distance_m);
       const isLast = index === items.length - 1;
       return (
         <Pressable
-          onPress={() => handleSelect(item)}
+          onPress={() => handleSelectPrediction(item)}
           style={({ pressed }) => [styles.resultRow, !isLast && styles.resultDivider, pressed && styles.resultRowPressed]}
           accessibilityRole="button"
           accessibilityLabel={`${primary}${secondary ? `, ${secondary}` : ''}`}
         >
           <View style={styles.resultIconWrap}>
-            {showRecents ? (
+            {showRecentsOnly ? (
               <HistoryIcon size={17} color={colors.neutralInkSecondary} strokeWidth={2} />
             ) : (
               <LocationIcon size={17} color={colors.neutralInkSecondary} strokeWidth={2} />
@@ -148,13 +190,53 @@ export const InlineMapSearch: React.FC<InlineMapSearchProps> = ({
               </Text>
             ) : null}
           </View>
+          {distLabel ? (
+            <Text style={styles.distanceBadge} maxFontSizeMultiplier={1.15}>
+              {distLabel}
+            </Text>
+          ) : null}
         </Pressable>
       );
     },
-    [cleanQuery, colors.neutralInkSecondary, handleSelect, isQueryActive, items.length, showRecents, styles]
+    [cleanQuery, colors.neutralInkSecondary, handleSelectPrediction, isQueryActive, items.length, showRecentsOnly, styles]
   );
 
-  const boundedMaxHeight = Math.max(120, Math.min(maxResultsHeight, 340));
+  const renderNearbyItem: ListRenderItem<NearbyPoi> = useCallback(
+    ({ item, index }) => {
+      const isLast = index === nearbyPois.length - 1;
+      const distLabel = formatDistance(item.distance_m);
+      return (
+        <Pressable
+          onPress={() => handleSelectPoi(item)}
+          style={({ pressed }) => [styles.resultRow, !isLast && styles.resultDivider, pressed && styles.resultRowPressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`${item.name}${item.formatted_address ? `, ${item.formatted_address}` : ''}`}
+        >
+          <View style={styles.resultIconWrap}>
+            <LocationIcon size={17} color={colors.neutralInkSecondary} strokeWidth={2} />
+          </View>
+          <View style={styles.resultTextWrap}>
+            <Text style={styles.resultPrimary} numberOfLines={1} maxFontSizeMultiplier={1.25}>
+              {item.name}
+            </Text>
+            {item.formatted_address ? (
+              <Text style={styles.resultSecondary} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+                {item.formatted_address}
+              </Text>
+            ) : null}
+          </View>
+          {distLabel ? (
+            <Text style={styles.distanceBadge} maxFontSizeMultiplier={1.15}>
+              {distLabel}
+            </Text>
+          ) : null}
+        </Pressable>
+      );
+    },
+    [colors.neutralInkSecondary, handleSelectPoi, nearbyPois.length, styles]
+  );
+
+  const boundedMaxHeight = Math.max(120, Math.min(maxResultsHeight, 360));
 
   return (
     <View style={styles.container}>
@@ -197,7 +279,80 @@ export const InlineMapSearch: React.FC<InlineMapSearchProps> = ({
 
       {showDropdown && (
         <View style={[styles.dropdown, { maxHeight: boundedMaxHeight }]}>
-          {isLoading && isQueryActive && items.length === 0 ? (
+          {showNearbyPanel ? (
+            <>
+              {onChangeNearbyCategory ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={styles.chipsRow}
+                >
+                  {NEARBY_CHIPS.map((chip) => {
+                    const active = nearbyCategory === chip.key;
+                    return (
+                      <Pressable
+                        key={chip.key}
+                        onPress={() => onChangeNearbyCategory(chip.key)}
+                        style={[styles.chip, active && styles.chipActive]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                      >
+                        <Text
+                          style={[styles.chipText, active && styles.chipTextActive]}
+                          maxFontSizeMultiplier={1.2}
+                        >
+                          {chip.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
+
+              {isNearbyLoading ? (
+                <View style={styles.stateRow}>
+                  <ActivityIndicator size="small" color={colors.neutralInkSecondary} />
+                  <Text style={styles.stateText} maxFontSizeMultiplier={1.25}>
+                    Finding nearby places…
+                  </Text>
+                </View>
+              ) : nearbyPois.length > 0 ? (
+                <FlatList
+                  data={nearbyPois}
+                  keyExtractor={(item) => item.place_id}
+                  renderItem={renderNearbyItem}
+                  keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode="none"
+                  showsVerticalScrollIndicator={false}
+                  initialNumToRender={8}
+                  maxToRenderPerBatch={10}
+                  windowSize={5}
+                  ListHeaderComponent={
+                    <Text style={styles.sectionLabel} maxFontSizeMultiplier={1.2}>
+                      Nearby places
+                    </Text>
+                  }
+                  ListFooterComponent={
+                    hasGoogleResults ? (
+                      <View style={styles.attributionRow}>
+                        <Text style={styles.attributionText} maxFontSizeMultiplier={1.1}>
+                          Powered by Google
+                        </Text>
+                      </View>
+                    ) : null
+                  }
+                />
+              ) : (
+                <View style={styles.stateRow}>
+                  <LocationOffIcon size={17} color={colors.neutralInkSecondary} strokeWidth={2} />
+                  <Text style={styles.stateText} maxFontSizeMultiplier={1.25}>
+                    No listed places here. Drag the map pin to save an exact custom spot.
+                  </Text>
+                </View>
+              )}
+            </>
+          ) : isLoading && isQueryActive && items.length === 0 ? (
             <View style={styles.stateRow}>
               <ActivityIndicator size="small" color={colors.neutralInkSecondary} />
               <Text style={styles.stateText} maxFontSizeMultiplier={1.25}>
@@ -217,14 +372,14 @@ export const InlineMapSearch: React.FC<InlineMapSearchProps> = ({
               <Text style={styles.stateText} maxFontSizeMultiplier={1.25}>
                 {isDegraded
                   ? 'Search is limited right now. Move the map pin directly.'
-                  : 'No locations found'}
+                  : 'No listed places found. Drag the pin to save this exact spot.'}
               </Text>
             </View>
           ) : (
             <FlatList
               data={items}
               keyExtractor={keyExtractor}
-              renderItem={renderItem}
+              renderItem={renderPredictionItem}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="none"
               showsVerticalScrollIndicator={false}
@@ -233,7 +388,7 @@ export const InlineMapSearch: React.FC<InlineMapSearchProps> = ({
               windowSize={5}
               removeClippedSubviews={false}
               ListHeaderComponent={
-                showRecents ? (
+                showRecentsOnly ? (
                   <Text style={styles.sectionLabel} maxFontSizeMultiplier={1.2}>
                     Recent searches
                   </Text>
@@ -303,9 +458,34 @@ const createStyles = ({ colors }: AppTheme) =>
       shadowOpacity: 0.1,
       shadowRadius: 8,
     },
+    chipsRow: {
+      paddingHorizontal: 12,
+      paddingTop: 10,
+      paddingBottom: 6,
+      gap: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    chip: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 10,
+      backgroundColor: colors.neutralFill,
+    },
+    chipActive: {
+      backgroundColor: colors.neutralInk,
+    },
+    chipText: {
+      fontFamily: fontFamily.jakarta.medium,
+      fontSize: 12,
+      color: colors.neutralInk,
+    },
+    chipTextActive: {
+      color: colors.neutralOnInk,
+    },
     sectionLabel: {
       paddingHorizontal: 14,
-      paddingTop: 10,
+      paddingTop: 8,
       paddingBottom: 4,
       fontFamily: fontFamily.jakarta.semiBold,
       fontSize: 12,
@@ -349,6 +529,12 @@ const createStyles = ({ colors }: AppTheme) =>
       fontFamily: fontFamily.jakarta.regular,
       fontSize: 13,
       lineHeight: 17,
+      color: colors.neutralInkSecondary,
+    },
+    distanceBadge: {
+      marginLeft: 8,
+      fontFamily: fontFamily.jakarta.medium,
+      fontSize: 12,
       color: colors.neutralInkSecondary,
     },
     stateRow: {

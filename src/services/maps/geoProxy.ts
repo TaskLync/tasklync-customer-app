@@ -40,6 +40,18 @@ export interface ProxyPrediction {
   primary_text: string;
   secondary_text: string;
   types: string[];
+  distance_m?: number | null;
+}
+
+export interface ProxyNearbyPoi {
+  place_id: string;
+  name: string;
+  formatted_address: string;
+  lat: number;
+  lng: number;
+  distance_m: number;
+  types: string[];
+  category: 'food' | 'restroom' | 'campus' | 'health' | 'shop' | 'atm' | 'place';
 }
 
 export interface ProxyPlace {
@@ -138,4 +150,22 @@ export async function proxyAutocomplete(
 export async function proxyPlaceDetails(placeId: string, session?: string, signal?: AbortSignal): Promise<ProxyPlace | null> {
   const data = await call<{ place: ProxyPlace }>(`/place/${encodeURIComponent(placeId)}`, session ? { session } : {}, signal);
   return data?.place ?? null;
+}
+
+export async function proxyNearbyPois(
+  lat: number,
+  lng: number,
+  opts?: { radiusM?: number; category?: string; signal?: AbortSignal }
+): Promise<ProxyNearbyPoi[] | null> {
+  const data = await call<{ pois: ProxyNearbyPoi[] }>(
+    '/nearby',
+    {
+      lat,
+      lng,
+      radius: Math.round(opts?.radiusM ?? 250),
+      category: opts?.category ?? 'all',
+    },
+    opts?.signal
+  );
+  return data && Array.isArray(data.pois) ? data.pois : null;
 }

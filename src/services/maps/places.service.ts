@@ -1,14 +1,15 @@
 import * as Location from 'expo-location';
 import Constants from 'expo-constants';
-import { PlacePrediction, PlaceDetails } from '../../types/address.types';
+import { PlacePrediction, PlaceDetails, NearbyPoi, NearbyPoiCategory } from '../../types/address.types';
 import { resolveAddress } from './addressResolver';
 import { generateUUID } from '../../utils/uuid';
 import { useLocationStore } from '../../store/location.store';
 import { pickSearchBiasPoint, localizeGeocodeQuery } from '../../utils/initialMapLocation';
-import { proxyAutocomplete, proxyPlaceDetails } from './geoProxy';
+import { proxyAutocomplete, proxyNearbyPois, proxyPlaceDetails } from './geoProxy';
 import { providerHealth, classifyGoogleFailure, type GeoProvider } from './providerHealth';
 import { parsePlaceComponents, dedupePredictions } from '../../utils/placeParse';
 import { trackLocationEvent, startTimer } from '../location/locationTelemetry';
+import { distanceM } from '../../utils/locationConfidence';
 
 /**
  * Address search.
@@ -25,7 +26,10 @@ import { trackLocationEvent, startTimer } from '../location/locationTelemetry';
 const PLACES_TIMEOUT_MS = 5000;
 /** Essentials SKU fields only — `displayName` would bill the whole request as Pro (audit LOC-027). */
 const NEW_DETAILS_FIELD_MASK = 'id,formattedAddress,location,addressComponents';
-const MAX_RESULTS = 5;
+const MAX_RESULTS = 10;
+const NEARBY_CACHE_TTL_MS = 2 * 60 * 1000;
+const NEARBY_CACHE_RADIUS_M = 25;
+const nearbyCache: Array<{ at: number; lat: number; lng: number; category: string; radiusM: number; pois: NearbyPoi[] }> = [];
 
 /**
  * Generates a standard UUID session token for Google Places Autocomplete billing optimization
@@ -78,9 +82,17 @@ export function customerCity(): string | null {
   return s.currentCity || null;
 }
 
-/** The customer's own position for ranking, or null (no bias). Never a fixed city centre. */
+/** The active map pin when available, else the customer's own position for ranking (never a fixed city). */
 function searchBiasPoint(): BiasPoint {
   const s = useLocationStore.getState();
+  if (
+    s.lastPickedCoords &&
+    Number.isFinite(s.lastPickedCoords.lat) &&
+    Number.isFinite(s.lastPickedCoords.lng) &&
+    !(s.lastPickedCoords.lat === 0 && s.lastPickedCoords.lng === 0)
+  ) {
+    return s.lastPickedCoords;
+  }
   return pickSearchBiasPoint({
     locationMode: s.locationMode,
     selectedAddress: s.selectedAddress,
@@ -106,7 +118,10 @@ async function directNewAutocomplete(q: string, key: string, sessionToken?: stri
           includedRegionCodes: ['PK'],
           languageCode: 'en',
           ...(near
-            ? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: BIAS_RADIUS_M } } }
+            ? {
+                origin: { latitude: near.lat, longitude: near.lng },
+                locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: BIAS_RADIUS_M } },
+              }
             : {}),
         }),
       },
@@ -129,6 +144,10 @@ async function directNewAutocomplete(q: string, key: string, sessionToken?: stri
           primary_text: p.structuredFormat?.mainText?.text || p.text?.text || '',
           secondary_text: p.structuredFormat?.secondaryText?.text || '',
           source: 'google' as const,
+          ...(typeof p.distanceMeters === 'number' && Number.isFinite(p.distanceMeters)
+            ? { distance_m: Math.round(p.distanceMeters) }
+            : {}),
+          ...(Array.isArray(p.types) ? { types: p.types } : {}),
         };
       });
   } catch (e) {
@@ -226,7 +245,15 @@ export async function autocompletePlaces(
   if (viaProxy) {
     trackLocationEvent('search', { provider: 'proxy', ms: stop(), results: viaProxy.length });
     return dedupePredictions(
-      viaProxy.map((p) => ({ ...p, source: 'google' as const })),
+      viaProxy.map((p) => ({
+        place_id: p.place_id,
+        description: p.description,
+        primary_text: p.primary_text,
+        secondary_text: p.secondary_text,
+        types: p.types,
+        ...(typeof p.distance_m === 'number' && Number.isFinite(p.distance_m) ? { distance_m: p.distance_m } : {}),
+        source: 'google' as const,
+      })),
       MAX_RESULTS
     );
   }
@@ -250,6 +277,49 @@ export async function autocompletePlaces(
   const native = await nativeAutocomplete(q, signal);
   trackLocationEvent('search', { provider: 'native', ms: stop(), results: native.length });
   return native;
+}
+
+/**
+ * Explicit granular nearby POI discovery (buildings, entrances, canteens, shops, restrooms, ATMs, clinics).
+ * Uses the backend proxy (`GET /bookings/address/nearby`) with a short 25 m / 2 min in-memory cache
+ * so refocusing search at the same spot never spams Google APIs.
+ */
+export async function discoverNearbyPois(
+  lat: number,
+  lng: number,
+  opts?: { radiusM?: number; category?: NearbyPoiCategory; signal?: AbortSignal }
+): Promise<NearbyPoi[]> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return [];
+  const category = opts?.category ?? 'all';
+  const radiusM = opts?.radiusM ?? 250;
+  const now = Date.now();
+
+  for (let i = nearbyCache.length - 1; i >= 0; i--) {
+    const entry = nearbyCache[i]!;
+    if (now - entry.at >= NEARBY_CACHE_TTL_MS) {
+      nearbyCache.splice(i, 1);
+      continue;
+    }
+    if (
+      entry.category === category &&
+      entry.radiusM === radiusM &&
+      distanceM({ lat, lng }, { lat: entry.lat, lng: entry.lng }) <= NEARBY_CACHE_RADIUS_M
+    ) {
+      return entry.pois;
+    }
+  }
+
+  const pois = await proxyNearbyPois(lat, lng, {
+    radiusM,
+    category,
+    ...(opts?.signal ? { signal: opts.signal } : {}),
+  });
+  if (opts?.signal?.aborted) throw abortError();
+  if (!pois) return [];
+
+  nearbyCache.push({ at: now, lat, lng, category, radiusM, pois });
+  while (nearbyCache.length > 20) nearbyCache.shift();
+  return pois;
 }
 
 /** True when search currently has no real place provider (UI can say "search limited"). */
