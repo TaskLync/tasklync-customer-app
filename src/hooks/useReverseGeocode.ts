@@ -53,13 +53,17 @@ export function useReverseGeocode(options?: UseReverseGeocodeOptions) {
   }, []);
 
   const fetchGeocode = useCallback(
-    async (lat: number, lng: number) => {
+    async (lat: number, lng: number, options?: { force?: boolean; accuracyM?: number | null }) => {
       if (!isValid(lat, lng)) return;
-      if (isSameSpot(lat, lng)) {
+      if (!options?.force && isSameSpot(lat, lng)) {
         setIsLoading(false);
         return;
       }
 
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -70,7 +74,11 @@ export function useReverseGeocode(options?: UseReverseGeocodeOptions) {
       setErrorMessage(null);
 
       try {
-        const res = await reverseGeocode(lat, lng, controller.signal);
+        const accuracyM =
+          typeof options?.accuracyM === 'number' && Number.isFinite(options.accuracyM)
+            ? options.accuracyM
+            : undefined;
+        const res = await reverseGeocode(lat, lng, controller.signal, accuracyM);
         if (!gateRef.current.isLatest(ticket)) return;
         resolvedCoordsRef.current = { lat, lng };
         setResultState(res);

@@ -413,7 +413,13 @@ export const LocationSelectSheet = forwardRef<LocationSelectSheetRef, LocationSe
                           numberOfLines={1}
                           ellipsizeMode="tail"
                         >
-                          {[addr?.address_line, addr?.city].filter(Boolean).join(', ')}
+                          {(() => {
+                            const line = (addr?.address_line || '').trim();
+                            const city = (addr?.city || '').trim();
+                            if (!line) return city;
+                            if (!city || line.toLowerCase().includes(city.toLowerCase())) return line;
+                            return `${line}, ${city}`;
+                          })()}
                         </Text>
                       </View>
 

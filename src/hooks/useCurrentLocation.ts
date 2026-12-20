@@ -131,10 +131,16 @@ export function useCurrentLocation(): UseCurrentLocationReturn {
 
         if (freshResult.success) {
           setVerifiedLocation(freshResult.location);
-          setLiveLocation({
-            lat: freshResult.location.lat,
-            lng: freshResult.location.lng,
-          });
+          setLiveLocation(
+            {
+              lat: freshResult.location.lat,
+              lng: freshResult.location.lng,
+            },
+            {
+              accuracy: freshResult.location.accuracy,
+              timestamp: freshResult.location.timestamp,
+            }
+          );
           setError(null);
           return freshResult;
         } else {

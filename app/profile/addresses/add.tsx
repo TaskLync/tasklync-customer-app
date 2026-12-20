@@ -284,15 +284,18 @@ export default function AddEditAddressScreen() {
 
     if (initial.source === 'editing' && existingAddress) {
       setPinOrigin({ origin: 'saved', point: { lat: initial.lat, lng: initial.lng }, accuracy: null, placeId: existingAddress.place_id ?? null });
-      // The saved text describes this exact point: no geocoding needed to show it.
+      // The saved text describes this exact point: preserve landmark/street/place_id without wiping them.
       setGeocodeResult({
         formatted_address: existingAddress.geocoded_address || existingAddress.address_line,
         address_line: existingAddress.geocoded_address || existingAddress.address_line,
+        ...(existingAddress.landmark ? { name: existingAddress.landmark } : {}),
+        ...(existingAddress.street ? { street: existingAddress.street } : {}),
         city: existingAddress.city || '',
         country: existingAddress.country || '',
         area: existingAddress.area,
         lat: existingAddress.lat,
         lng: existingAddress.lng,
+        ...(existingAddress.place_id ? { place_id: existingAddress.place_id } : {}),
       });
       return;
     }
@@ -349,12 +352,15 @@ export default function AddEditAddressScreen() {
           return;
         }
         const coords = { lat: res.location.lat, lng: res.location.lng };
-        useLocationStore.getState().setLiveLocation(coords);
+        useLocationStore.getState().setLiveLocation(coords, {
+          accuracy: res.location.accuracy,
+          timestamp: res.location.timestamp,
+        });
         if (!mayMove || !isUsableMapPoint(coords)) return;
         showRegion(regionAt(coords.lat, coords.lng, CLOSE_DELTA), 'gps', true);
         setPinOrigin({ origin: 'gps', point: coords, accuracy: res.location.accuracy, placeId: null });
         setMapBanner(null);
-        fetchImmediately(coords.lat, coords.lng);
+        fetchImmediately(coords.lat, coords.lng, { force: true, accuracyM: res.location.accuracy });
       } catch (err: any) {
         // A convenience: a failure must never take the screen down. Reported, not swallowed.
         if (cancelled) return;
@@ -429,15 +435,15 @@ export default function AddEditAddressScreen() {
       }
       setLastPickedCoords({ lat: region.latitude, lng: region.longitude });
       if (userInteractedRef.current) persistDraft(region.latitude, region.longitude);
-      // Do not overwrite an explicitly selected Google Places result with reverse geocoding
-      // when a programmatic camera settle event fires after selection.
+      // Do not overwrite an explicitly selected Google Places result or a fresh GPS fix lookup
+      // when a programmatic camera settle event fires right after moving the map.
       const origin = pinOriginRef.current;
-      const isProgrammaticSettleNearSearch =
+      const isProgrammaticSettleNearOrigin =
         !isUserGesture(meta) &&
-        origin.origin === 'search' &&
+        (origin.origin === 'search' || origin.origin === 'gps') &&
         origin.point !== null &&
         distanceM(origin.point, { lat: region.latitude, lng: region.longitude }) < 25;
-      if (isProgrammaticSettleNearSearch) return;
+      if (isProgrammaticSettleNearOrigin) return;
       // The address always describes the point under the pin.
       triggerGeocode(region.latitude, region.longitude);
     },
@@ -481,15 +487,20 @@ export default function AddEditAddressScreen() {
       prediction.primary_text,
       details.formatted_address || prediction.description
     );
+    const cleanPrimaryName = stripLeadingPlusCode(prediction.primary_text);
     setGeocodeResult({
       formatted_address: resolvedLine,
       address_line: resolvedLine,
+      ...(cleanPrimaryName && (!details.city || cleanPrimaryName.toLowerCase() !== details.city.trim().toLowerCase())
+        ? { name: cleanPrimaryName }
+        : {}),
       city: details.city || '',
       country: details.country || '',
       area: details.area,
       lat: details.lat,
       lng: details.lng,
       source: details.source === 'google' ? 'search' : 'native',
+      tier: details.approximate ? 'locality' : 'place',
       approximate: details.approximate,
       ...(details.source === 'google' ? { place_id: details.place_id } : {}),
     });
@@ -518,6 +529,8 @@ export default function AddEditAddressScreen() {
     setGeocodeResult({
       formatted_address: address.geocoded_address || address.address_line,
       address_line: address.geocoded_address || address.address_line,
+      ...(address.landmark ? { name: address.landmark } : {}),
+      ...(address.street ? { street: address.street } : {}),
       city: address.city || '',
       country: address.country || '',
       area: address.area,
@@ -529,18 +542,43 @@ export default function AddEditAddressScreen() {
   };
 
   /** "Use my current location" (floating button or the no-location screen). */
-  const handleGPSLocationFound = (coords: { lat: number; lng: number }) => {
+  const handleGPSLocationFound = (coords: { lat: number; lng: number }, fix?: VerifiedLocation) => {
     userInteractedRef.current = true; // explicit action: automatic GPS must not move the pin again
     if (!validateServiceArea(coords).isServiceable) {
       showAlert('Outside service area', SERVICE_UNAVAILABLE_MESSAGE);
       return;
     }
+    // Prefer the synchronous fix passed directly from UseMyLocationButton — React state (`verifiedLocation`)
+    // may still hold the previous fix or null in the same tick.
+    const accuracy =
+      typeof fix?.accuracy === 'number' && Number.isFinite(fix.accuracy)
+        ? fix.accuracy
+        : accuracyOfFix(coords);
+    if (__DEV__) {
+      console.info('[AddAddress] current_location_selected', {
+        lat: Number(coords.lat.toFixed(6)),
+        lng: Number(coords.lng.toFixed(6)),
+        accuracy,
+        timestamp: fix?.timestamp ?? null,
+      });
+    }
     showRegion(regionAt(coords.lat, coords.lng, CLOSE_DELTA), 'gps', true, 500);
     persistDraft(coords.lat, coords.lng);
-    setPinOrigin({ origin: 'gps', point: coords, accuracy: accuracyOfFix(coords), placeId: null });
+    setPinOrigin({ origin: 'gps', point: coords, accuracy, placeId: null });
     setMapBanner(null);
-    fetchImmediately(coords.lat, coords.lng);
+    // Force a fresh resolution so switching from a Places Search result back to GPS never reuses stale text.
+    fetchImmediately(coords.lat, coords.lng, { force: true, accuracyM: accuracy });
   };
+
+  const handleRetryGeocode = useCallback(() => {
+    const target =
+      useLocationStore.getState().lastPickedCoords ??
+      (startRef.current.status === 'ready'
+        ? { lat: startRef.current.region.latitude, lng: startRef.current.region.longitude }
+        : null);
+    if (!target) return;
+    fetchImmediately(target.lat, target.lng, { force: true, accuracyM: pinOriginRef.current.accuracy });
+  }, [fetchImmediately]);
 
   function accuracyOfFix(coords: { lat: number; lng: number }): number | null {
     if (!verifiedLocation) return null;
@@ -579,7 +617,9 @@ export default function AddEditAddressScreen() {
             ? { gps_accuracy_m: origin.accuracy }
             : {}),
           ...(shiftFromGps !== null ? { pin_shift_m: shiftFromGps } : {}),
-          ...(origin.placeId && locationSource === 'search' ? { place_id: origin.placeId } : {}),
+          ...(origin.placeId || geocodeResult?.place_id
+            ? { place_id: origin.placeId ?? geocodeResult?.place_id }
+            : {}),
           ...(payload.geocoded_address ? { geocoded_address: payload.geocoded_address } : {}),
           ...(payload.city ? { city: payload.city } : {}),
           ...(payload.country ? { country: payload.country } : {}),
@@ -775,6 +815,7 @@ export default function AddEditAddressScreen() {
             reverseGeocodeResult={geocodeResult}
             isGeocoding={isGeocoding || isFetchingGPS}
             geocodingError={geocodeError}
+            onRetryGeocode={handleRetryGeocode}
             savedAddresses={addresses}
             currentAddressId={editingAddressId}
             isEditMode={isEditMode}

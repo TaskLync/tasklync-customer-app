@@ -260,9 +260,11 @@ export const useLocationStore = create<LocationStoreState>((set, get) => ({
   setSelectedAddress: (address) => {
     if (address) {
       storage.set('selected_address', JSON.stringify(address));
+      storage.set('location_mode', 'address');
       set({ selectedAddress: address, locationMode: 'address' });
     } else {
       storage.remove('selected_address');
+      storage.set('location_mode', 'gps');
       set({ selectedAddress: null, locationMode: 'gps' });
     }
   },

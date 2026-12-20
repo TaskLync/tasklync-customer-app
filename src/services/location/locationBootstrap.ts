@@ -61,7 +61,7 @@ function applyLowConfidence(fix: VerifiedLocation, source: 'device-cache' | 'app
 
 /** Street-level text for a ±km fix would mislead; only geocode reasonably tight fixes. */
 function maybeResolveAddress(fix: VerifiedLocation) {
-  if (fix.accuracy <= LOCATION_THRESHOLDS.autoGeocodeMaxAccuracyM) void resolveCurrentAddress(fix);
+  if (fix.accuracy <= LOCATION_THRESHOLDS.autoGeocodeMaxAccuracyM) void resolveCurrentAddress(fix, fix.accuracy);
 }
 
 export interface LocationBootstrapOptions {

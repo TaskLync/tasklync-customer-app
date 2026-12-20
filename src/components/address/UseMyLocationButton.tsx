@@ -22,7 +22,7 @@ import { AppDialog } from '../feedback/AppDialog';
 import { openAppSettings } from '../../utils/openAppSettings';
 
 export interface UseMyLocationButtonProps {
-  onLocationFound: (coords: { lat: number; lng: number }) => void;
+  onLocationFound: (coords: { lat: number; lng: number }, fix?: VerifiedLocation) => void;
   fetchLocation?: () => Promise<{ lat: number; lng: number } | null>;
   acquireLocation?: () => Promise<FreshLocationResult>;
   isFetching?: boolean;
@@ -95,11 +95,13 @@ export const UseMyLocationButton: React.FC<UseMyLocationButtonProps> = ({
     );
 
     let resultCoords: { lat: number; lng: number } | null = null;
+    let verifiedFix: VerifiedLocation | undefined;
     let locationError: LocationError | null = error;
 
     if (acquireLocation) {
       const res = await acquireLocation();
       if (res.success) {
+        verifiedFix = res.location;
         resultCoords = { lat: res.location.lat, lng: res.location.lng };
       } else {
         locationError = res.error;
@@ -136,7 +138,7 @@ export const UseMyLocationButton: React.FC<UseMyLocationButtonProps> = ({
     if (!isMountedRef.current) return;
 
     if (resultCoords) {
-      onLocationFound(resultCoords);
+      onLocationFound(resultCoords, verifiedFix);
     } else {
       triggerShake();
       if (onError && locationError) {

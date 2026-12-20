@@ -108,10 +108,20 @@ export interface ReverseGeocodeResult {
   source?: 'google' | 'osm' | 'native' | 'coordinates' | 'search' | undefined;
   /** How specific the text is (place / building / house / street / locality / city). */
   tier?: 'place' | 'building' | 'house' | 'street' | 'locality' | 'city' | undefined;
+  /** Verified building / landmark name, kept separate from street and city. */
+  name?: string | undefined;
+  /** Verified street / road name (with house number when supplied), kept separate from building name. */
+  street?: string | undefined;
   /** Neighbourhood / society / colony, when the provider supplied it. */
   area?: string | undefined;
-  /** Google place id when the point came from a Places selection. */
+  /** Province / state / administrative region (e.g. Punjab), when supplied. */
+  region?: string | undefined;
+  /** Google place id when the point came from a Places selection or Nearby landmark resolution. */
   place_id?: string | undefined;
+  /** Resolution confidence reported by the backend location resolver. */
+  confidence?: 'high' | 'medium' | 'low' | undefined;
+  /** Correlation ID for sanitized location diagnostics. */
+  reqId?: string | undefined;
   /** True when the point is only an area-level match (e.g. offline geocoder) — the user must adjust the pin. */
   approximate?: boolean | undefined;
 }

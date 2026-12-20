@@ -25,6 +25,9 @@ export interface FloatingAddressInputProps
   label: string;
   value: string;
   hasError?: boolean;
+  /** Optional hint shown only while focused so it never overlaps the resting floating label. */
+  placeholder?: string | undefined;
+  placeholderTextColor?: string | undefined;
   /** Surface color behind the input so the floating label cleanly masks the top border notch. */
   surfaceBackgroundColor?: string;
 }
@@ -44,6 +47,8 @@ export const FloatingAddressInput = forwardRef<TextInput, FloatingAddressInputPr
       hasError = false,
       onFocus,
       onBlur,
+      placeholder,
+      placeholderTextColor,
       surfaceBackgroundColor,
       editable = true,
       ...rest
@@ -147,6 +152,8 @@ export const FloatingAddressInput = forwardRef<TextInput, FloatingAddressInputPr
               selectionColor={theme.isDark ? theme.colors.neutralInk : '#171A19'}
               style={styles.input}
               {...rest}
+              placeholder={focused ? placeholder : undefined}
+              placeholderTextColor={placeholderTextColor}
             />
           </Animated.View>
         </Pressable>

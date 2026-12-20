@@ -86,8 +86,8 @@ export const useLocation = (options?: UseLocationOptions) => {
             timestamp: freshResult.location.timestamp,
           });
 
-          // Resolve the readable address in the background without blocking acquisition
-          void resolveCurrentAddress(coords);
+          // Resolve the readable address in the background with the real GPS accuracy radius
+          void resolveCurrentAddress(coords, freshResult.location.accuracy);
 
           return coords;
         }
@@ -190,9 +190,9 @@ export const useLocation = (options?: UseLocationOptions) => {
 
   const displayAddressLine: string =
     locationMode === 'address' && selectedAddress
-      ? selectedAddress.address_line || selectedAddress.city || 'Saved Address'
+      ? selectedAddress.address_line || selectedAddress.landmark || selectedAddress.city || 'Saved Address'
       : resolvedGpsAddress
-      ? resolvedGpsAddress.address_line
+      ? resolvedGpsAddress.name || resolvedGpsAddress.address_line
       : currentLocation
       ? 'Current Location'
       : isLocating
@@ -203,11 +203,12 @@ export const useLocation = (options?: UseLocationOptions) => {
   // Only instances that own location fetching drive this; lookups are cached/deduplicated anyway.
   const gpsLat = currentLocation?.lat;
   const gpsLng = currentLocation?.lng;
+  const gpsAccuracy = useLocationStore((s) => s.locationFix?.accuracy ?? undefined);
   useEffect(() => {
     if (!autoFetch || locationMode !== 'gps') return;
     if (typeof gpsLat !== 'number' || typeof gpsLng !== 'number') return;
-    void resolveCurrentAddress({ lat: gpsLat, lng: gpsLng });
-  }, [autoFetch, locationMode, gpsLat, gpsLng]);
+    void resolveCurrentAddress({ lat: gpsLat, lng: gpsLng }, gpsAccuracy);
+  }, [autoFetch, locationMode, gpsLat, gpsLng, gpsAccuracy]);
 
   // Mount: read the real OS permission once (deduplicated across instances), and — for the instance
   // that owns fetching — start the location pipeline. Only owning instances listen for foreground:

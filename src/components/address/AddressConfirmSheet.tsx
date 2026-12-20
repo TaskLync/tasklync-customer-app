@@ -24,6 +24,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { AlertCircleIcon, CheckIcon, EditIcon } from '../ui/Icon/icons';
 import { Address, ReverseGeocodeResult } from '../../types/address.types';
 import { composeAddressLine, type AddressDetailsInput } from '../../utils/addressDetails';
+import { sanitizeAddressToken } from '../../utils/addressSelect';
 import { findNearbySavedAddress } from '../../utils/address';
 import { fontFamily, radius } from '../../design';
 import { validateServiceArea, SERVICE_UNAVAILABLE_MESSAGE } from '../../config/serviceArea.config';
@@ -38,6 +39,8 @@ export interface AddressConfirmSheetProps {
   reverseGeocodeResult: ReverseGeocodeResult | null;
   isGeocoding: boolean;
   geocodingError?: string | null | undefined;
+  /** Retry reverse geocoding for the current pin coordinates when lookup failed. */
+  onRetryGeocode?: (() => void) | undefined;
   savedAddresses?: Address[] | undefined;
   currentAddressId?: string | null | undefined;
   isEditMode?: boolean | undefined;
@@ -98,24 +101,72 @@ function stripPlusCode(s: string | null | undefined): string {
   return t.replace(PLUS_CODE_LEADING_RE, '').trim();
 }
 
-/** Primary line ("Jinnah Hall A UAF" / "Street 4, Madina Town") + secondary line ("Faisalabad") for the selected point. */
+/** Primary line ("Jinnah Hall A UAF" / "Street 4, Madina Town") + secondary line ("Jail Road, Faisalabad, Punjab"). */
 function splitAddress(result: ReverseGeocodeResult): { primary: string; secondary: string } {
-  if (result.source === 'coordinates') return { primary: 'Pinned location', secondary: `${result.lat.toFixed(5)}, ${result.lng.toFixed(5)}` };
+  if (result.source === 'coordinates') {
+    return { primary: 'Pinned location', secondary: `${result.lat.toFixed(5)}, ${result.lng.toFixed(5)}` };
+  }
+
+  const explicitName = sanitizeAddressToken(stripPlusCode(result.name));
+  const explicitStreet = sanitizeAddressToken(stripPlusCode(result.street));
+  const explicitArea = sanitizeAddressToken(stripPlusCode(result.area));
+  const explicitCity = sanitizeAddressToken(stripPlusCode(result.city));
+  const explicitRegion = sanitizeAddressToken(stripPlusCode(result.region));
+
+  if (explicitName) {
+    const secondaryParts: string[] = [];
+    for (const part of [explicitStreet, explicitArea, explicitCity, explicitRegion]) {
+      if (!part) continue;
+      if (part.toLowerCase() === explicitName.toLowerCase()) continue;
+      if (secondaryParts.some((s) => s.toLowerCase() === part.toLowerCase())) continue;
+      secondaryParts.push(part);
+    }
+    if (secondaryParts.length === 0) {
+      const cleanedLine = stripPlusCode(result.address_line || result.formatted_address);
+      for (const seg of cleanedLine.split(',').map((p) => sanitizeAddressToken(stripPlusCode(p)))) {
+        if (!seg || seg.toLowerCase() === explicitName.toLowerCase()) continue;
+        if (secondaryParts.some((s) => s.toLowerCase() === seg.toLowerCase())) continue;
+        secondaryParts.push(seg);
+      }
+    }
+    return { primary: explicitName, secondary: secondaryParts.join(', ') };
+  }
+
   const cleanedLine = stripPlusCode(result.address_line || result.formatted_address);
   const parts = cleanedLine
     .split(',')
-    .map((p) => stripPlusCode(p))
+    .map((p) => sanitizeAddressToken(stripPlusCode(p)))
     .filter(Boolean);
-  if (parts.length === 0) return { primary: result.city || 'Pinned location', secondary: '' };
-  if (parts.length === 1) return { primary: parts[0]!, secondary: result.city && result.city !== parts[0] ? result.city : '' };
+  if (parts.length === 0) {
+    return { primary: explicitCity || 'Pinned location', secondary: explicitRegion };
+  }
+  if (parts.length === 1) {
+    const sec = [explicitCity && explicitCity.toLowerCase() !== parts[0]!.toLowerCase() ? explicitCity : '', explicitRegion]
+      .filter(Boolean)
+      .join(', ');
+    return { primary: parts[0]!, secondary: sec };
+  }
   const head = result.source === 'search' ? 1 : parts.length > 3 ? 2 : 1;
-  return { primary: parts.slice(0, head).join(', '), secondary: parts.slice(head).join(', ') };
+  const secondaryParts = parts.slice(head);
+  if (explicitRegion && !secondaryParts.some((p) => p.toLowerCase() === explicitRegion.toLowerCase())) {
+    secondaryParts.push(explicitRegion);
+  }
+  return { primary: parts.slice(0, head).join(', '), secondary: secondaryParts.join(', ') };
+}
+
+function sanitizeStreetCandidate(value: string | null | undefined, city?: string | null): string {
+  const cleaned = sanitizeAddressToken(stripPlusCode(value)).slice(0, ADDRESS_INPUT_MAX);
+  if (!cleaned || cleaned === 'Pinned location') return '';
+  const normalizedCity = norm(city).toLowerCase();
+  if (normalizedCity && cleaned.toLowerCase() === normalizedCity) return '';
+  return cleaned;
 }
 
 export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
   reverseGeocodeResult,
   isGeocoding,
   geocodingError,
+  onRetryGeocode,
   savedAddresses = [],
   currentAddressId,
   isEditMode = false,
@@ -135,7 +186,7 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
   const bottomPad = Math.max(insets.bottom, 12) + 8;
 
   // ── Form: one address field + a label ──
-  const initialInput = useMemo(() => joinStreetParts(initialDetails), [initialDetails]);
+  const initialInput = useMemo(() => sanitizeStreetCandidate(joinStreetParts(initialDetails)), [initialDetails]);
   const [houseStreet, setHouseStreet] = useState<string>(initialInput);
   const [label, setLabel] = useState<string>(initialLabel);
   const [showInputError, setShowInputError] = useState(false);
@@ -155,20 +206,23 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
     setLabel(initialLabel);
   }, [initialLabel]);
 
-  // Auto-prefill Street Name/Number whenever the user searches/selects a location,
-  // uses current GPS location, or drags the map pin to a new address.
+  // Auto-prefill Street Name/Number whenever the pin moves to a new location.
+  // Keep building/landmark `name` separate from `street`, sanitize garbage tokens like "No",
+  // and clear stale text if the new location genuinely has no verified street.
   useEffect(() => {
     if (!reverseGeocodeResult || isGeocoding) return;
     if (reverseGeocodeResult.source === 'coordinates') return;
 
-    const derived = splitAddress(reverseGeocodeResult).primary;
-    const candidate = norm(derived).slice(0, ADDRESS_INPUT_MAX);
-    if (!candidate || candidate === 'Pinned location') return;
-    // Never populate Street Name/Number with a bare city name (e.g. "Faisalabad").
-    const normalizedCity = norm(reverseGeocodeResult.city).toLowerCase();
-    if (normalizedCity && candidate.toLowerCase() === normalizedCity) return;
-
-    const key = `${reverseGeocodeResult.lat.toFixed(5)}:${reverseGeocodeResult.lng.toFixed(5)}:${candidate}`;
+    const verifiedStreet = sanitizeStreetCandidate(reverseGeocodeResult.street, reverseGeocodeResult.city);
+    const hasNamedPlace = !!sanitizeAddressToken(reverseGeocodeResult.name);
+    // Only fall back to the first address segment for the street field when there is NO separate named building
+    // (otherwise the building name stays in the heading, and Street Name/Number holds verified street or remains empty).
+    const derivedFallback = hasNamedPlace
+      ? ''
+      : sanitizeStreetCandidate(splitAddress(reverseGeocodeResult).primary, reverseGeocodeResult.city);
+    const candidate = verifiedStreet || derivedFallback;
+    const coordKey = `${reverseGeocodeResult.lat.toFixed(5)}:${reverseGeocodeResult.lng.toFixed(5)}`;
+    const key = `${coordKey}:${candidate}`;
 
     // First geocode received in Edit mode when a saved street already exists: keep the saved value.
     if (lastAutofillKeyRef.current === null && isEditMode && norm(initialInput)) {
@@ -177,16 +231,19 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
     }
 
     if (lastAutofillKeyRef.current === key) return;
+    const prevCoordKey = lastAutofillKeyRef.current ? lastAutofillKeyRef.current.split(':').slice(0, 2).join(':') : null;
     lastAutofillKeyRef.current = key;
 
-    // Reset manual-edit guard only when the pin genuinely moved to a different location.
-    inputTouchedRef.current = false;
-    setHouseStreet(candidate);
-    setShowInputError(false);
-    onDetailsChange?.(
-      { house_unit: '', street: candidate, block_phase: '', area: '', landmark: '', instructions: '' },
-      label
-    );
+    // Reset manual-edit guard and stale street value when the pin genuinely resolves to a new location.
+    if (prevCoordKey !== coordKey || !inputTouchedRef.current) {
+      inputTouchedRef.current = false;
+      setHouseStreet(candidate);
+      setShowInputError(false);
+      onDetailsChange?.(
+        { house_unit: '', street: candidate, block_phase: '', area: '', landmark: '', instructions: '' },
+        label
+      );
+    }
   }, [reverseGeocodeResult, isGeocoding, isEditMode, initialInput, label, onDetailsChange]);
 
   const labelOptions = useMemo(() => {
@@ -306,16 +363,28 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
       )
     : null;
   const lines = reverseGeocodeResult ? splitAddress(reverseGeocodeResult) : null;
-  const attribution =
-    reverseGeocodeResult?.source === 'osm' ? 'Address data © OpenStreetMap contributors' : null;
+  const verifiedPlaceName = reverseGeocodeResult ? sanitizeAddressToken(reverseGeocodeResult.name) : '';
+  const verifiedStreetName = reverseGeocodeResult ? sanitizeAddressToken(reverseGeocodeResult.street) : '';
+  const isCityOnlyFallback =
+    !!reverseGeocodeResult &&
+    reverseGeocodeResult.source !== 'coordinates' &&
+    reverseGeocodeResult.source !== 'search' &&
+    !verifiedPlaceName &&
+    !verifiedStreetName &&
+    (reverseGeocodeResult.tier === 'city' ||
+      (!!reverseGeocodeResult.city &&
+        norm(lines?.primary).toLowerCase() === norm(reverseGeocodeResult.city).toLowerCase()));
+  const attribution = null;
 
-  const inputValue = norm(houseStreet);
-  const inputTooLong = inputValue.length > ADDRESS_INPUT_MAX;
+  const inputValue = sanitizeAddressToken(houseStreet);
+  const inputTooLong = norm(houseStreet).length > ADDRESS_INPUT_MAX;
   const canSave = hasPoint && isServiceable && !isGeocoding && !isSaving && !saved && !inputTooLong;
 
   const handleSave = async () => {
     if (!canSave || !reverseGeocodeResult) return;
-    if (!inputValue) {
+    // Allow saving when a verified named building/landmark (e.g. "Jinnah Hall A UAF") is present
+    // even without a separate street number — never force the user to type a fake street like "No".
+    if (!inputValue && !verifiedPlaceName) {
       // The one thing the professional needs to find the door.
       setShowInputError(true);
       snapTo(1);
@@ -325,33 +394,50 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
     Keyboard.dismiss();
 
     const geocodedLine = reverseGeocodeResult.source === 'coordinates' ? '' : reverseGeocodeResult.address_line;
-    const area = reverseGeocodeResult.area || '';
+    const area = sanitizeAddressToken(reverseGeocodeResult.area);
     const inputChanged = inputValue !== norm(initialInput);
 
     let details: AddressConfirmPayload['details'] = {};
     let lineParts: Partial<AddressDetailsInput>;
     if (!isEditMode) {
-      details = { street: inputValue, ...(area ? { area } : {}) };
+      details = {
+        ...(inputValue ? { street: inputValue } : {}),
+        ...(area ? { area } : {}),
+        ...(verifiedPlaceName ? { landmark: verifiedPlaceName } : {}),
+      };
       lineParts = details;
     } else if (inputChanged) {
       // One field replaces the old house / street / block parts.
-      details = { street: inputValue, house_unit: '', block_phase: '' };
-      lineParts = { street: inputValue, ...(initialDetails?.area ? { area: initialDetails.area } : {}) };
+      details = {
+        street: inputValue,
+        house_unit: '',
+        block_phase: '',
+        ...(verifiedPlaceName && !initialDetails?.landmark ? { landmark: verifiedPlaceName } : {}),
+      };
+      lineParts = {
+        ...(inputValue ? { street: inputValue } : {}),
+        ...(initialDetails?.area ? { area: initialDetails.area } : {}),
+      };
     } else {
       lineParts = { ...initialDetails };
     }
+
+    const baseLine =
+      verifiedPlaceName && (!geocodedLine || !geocodedLine.toLowerCase().includes(verifiedPlaceName.toLowerCase()))
+        ? [verifiedPlaceName, geocodedLine].filter(Boolean).join(', ')
+        : geocodedLine;
 
     const finalLabel = label.trim() || 'Home';
     const confirmed = await onSaveAddress({
       label: finalLabel,
       custom_label: (PRESET_LABELS as readonly string[]).includes(finalLabel) ? undefined : finalLabel,
-      address_line: composeAddressLine(lineParts, geocodedLine) || inputValue,
+      address_line: composeAddressLine(lineParts, baseLine) || verifiedPlaceName || inputValue,
       city: reverseGeocodeResult.city || '',
       country: reverseGeocodeResult.country || undefined,
       lat: reverseGeocodeResult.lat,
       lng: reverseGeocodeResult.lng,
       details,
-      geocoded_address: geocodedLine || undefined,
+      geocoded_address: baseLine || undefined,
     });
     if (confirmed === true) setSaved(true);
   };
@@ -395,6 +481,19 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
                     <Text style={styles.secondaryLine} numberOfLines={2} maxFontSizeMultiplier={1.3}>
                       {isGeocoding ? 'Finding the address…' : geocodingError || 'Move the map to place the pin'}
                     </Text>
+                    {!isGeocoding && geocodingError && onRetryGeocode ? (
+                      <Pressable
+                        onPress={onRetryGeocode}
+                        hitSlop={8}
+                        style={({ pressed }) => [styles.changeBtn, pressed && { opacity: 0.75 }]}
+                        accessibilityRole="button"
+                        accessibilityLabel="Retry finding address"
+                      >
+                        <Text style={styles.changeBtnText} maxFontSizeMultiplier={1.2}>
+                          Retry
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                 ) : (
                   <View style={styles.addressHeaderRow}>
@@ -438,11 +537,13 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
                   <Text style={styles.noteLine} numberOfLines={1} maxFontSizeMultiplier={1.3}>
                     Already saved here as {nearby.label}
                   </Text>
-                ) : reverseGeocodeResult?.approximate && !isGeocoding ? (
+                ) : (reverseGeocodeResult?.approximate || isCityOnlyFallback) && !isGeocoding ? (
                   <View style={styles.approxHintPill}>
                     <AlertCircleIcon size={13} color={colors.neutralInkSecondary} strokeWidth={2.2} />
                     <Text style={styles.approxHintText} numberOfLines={2} maxFontSizeMultiplier={1.3}>
-                      Approximate area — drag the map pin to your exact gate/street
+                      {isCityOnlyFallback
+                        ? 'City-level match — move the pin or search for your building'
+                        : 'Approximate area — drag the map pin to your exact gate/street'}
                     </Text>
                   </View>
                 ) : null}
@@ -458,6 +559,8 @@ export const AddressConfirmSheet: React.FC<AddressConfirmSheetProps> = ({
               ref={inputRef}
               label="Street Name/Number"
               value={houseStreet}
+              placeholder={verifiedPlaceName && !houseStreet ? 'Street details unavailable' : undefined}
+              placeholderTextColor={colors.neutralInkTertiary}
               onChangeText={handleChangeText}
               onFocus={() => snapTo(1)}
               hasError={showInputError || inputTooLong}

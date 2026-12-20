@@ -14,6 +14,7 @@ import { useAddresses } from '../../hooks/useAddresses';
 import { SkeletonGroup, SkeletonText } from '../ui/Skeleton';
 import { fontFamily } from '../../design/typography';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
+import { sanitizeAddressToken } from '../../utils/addressSelect';
 
 export const HomeHeader = () => {
   const { colors } = useAppTheme();
@@ -42,21 +43,38 @@ export const HomeHeader = () => {
 
   // Dynamic address / GPS resolution respecting user selection
   const defaultAddress = addresses?.find((a) => a.is_default) || addresses?.[0];
-  const savedAddressLine = defaultAddress?.address_line || defaultAddress?.city;
+
+  const formatSavedAddressDisplay = (addr: {
+    address_line?: string | null | undefined;
+    landmark?: string | null | undefined;
+    street?: string | null | undefined;
+    custom_label?: string | null | undefined;
+    label?: string | null | undefined;
+    city?: string | null | undefined;
+  }) => {
+    const line = sanitizeAddressToken(addr.address_line);
+    const city = sanitizeAddressToken(addr.city);
+    const landmark = sanitizeAddressToken(addr.landmark);
+    const street = sanitizeAddressToken(addr.street);
+    const specific = landmark || street;
+    if (landmark && (!city || landmark.toLowerCase() !== city.toLowerCase())) return landmark;
+    if (line && (!city || line.toLowerCase() !== city.toLowerCase())) {
+      const firstSeg = sanitizeAddressToken(line.split(',')[0]);
+      if (firstSeg && (!city || firstSeg.toLowerCase() !== city.toLowerCase())) return firstSeg;
+      return line;
+    }
+    if (specific && specific.toLowerCase() !== city.toLowerCase()) return specific;
+    return line || addr.custom_label || addr.label || city || 'Saved Address';
+  };
+  const savedAddressLine = defaultAddress ? formatSavedAddressDisplay(defaultAddress) : undefined;
 
   const displayLocation = (() => {
-    // 1. Explicit address mode: the readable address of the selected location
+    // 1. Explicit address mode: the readable primary location of the saved address
     if (locationMode === 'address' && selectedAddress) {
-      return (
-        selectedAddress.address_line ||
-        selectedAddress.custom_label ||
-        selectedAddress.label ||
-        selectedAddress.city ||
-        'Saved Address'
-      );
+      return formatSavedAddressDisplay(selectedAddress);
     }
 
-    // 2. GPS mode: readable address resolved for the current coordinates (Google + OpenStreetMap).
+    // 2. GPS mode: readable address resolved for the current coordinates (Google Maps Platform).
     //    While it is still resolving / if nothing readable exists, show the city or a neutral label.
     if (currentLocation || location) {
       if (hasResolvedAddress) return displayAddressLine;

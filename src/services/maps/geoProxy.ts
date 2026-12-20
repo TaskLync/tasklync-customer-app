@@ -28,7 +28,9 @@ export interface ProxyResolved {
   region: string | null;
   country: string | null;
   tier: string | null;
-  source: 'google' | 'osm' | null;
+  source: 'google' | null;
+  place_id?: string | null;
+  confidence?: 'high' | 'medium' | 'low';
   cacheable: boolean;
 }
 
@@ -106,8 +108,17 @@ async function call<T>(path: string, params: Record<string, string | number>, si
   }
 }
 
-export async function proxyReverseGeocode(lat: number, lng: number, signal?: AbortSignal): Promise<ProxyResolved | null> {
-  return call<ProxyResolved>('/resolve', { lat, lng }, signal);
+export async function proxyReverseGeocode(
+  lat: number,
+  lng: number,
+  signal?: AbortSignal,
+  accuracyM?: number
+): Promise<ProxyResolved | null> {
+  const params: Record<string, string | number> = { lat, lng };
+  if (typeof accuracyM === 'number' && Number.isFinite(accuracyM) && accuracyM >= 0) {
+    params.accuracy = Math.round(accuracyM);
+  }
+  return call<ProxyResolved>('/resolve', params, signal);
 }
 
 export async function proxyAutocomplete(
