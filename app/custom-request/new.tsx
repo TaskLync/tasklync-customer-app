@@ -246,9 +246,7 @@ export default function NewCustomRequestScreen() {
     }
 
     const trimmedDesc = description.trim();
-    if (!trimmedDesc || trimmedDesc.length < 10) {
-      errors.description = 'Please describe the issue in detail (at least 10 characters).';
-    } else if (trimmedDesc.length > 3000) {
+    if (trimmedDesc.length > 3000) {
       errors.description = 'Description cannot exceed 3,000 characters.';
     }
 

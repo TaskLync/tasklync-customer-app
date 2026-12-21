@@ -10,8 +10,10 @@ import { isValidCoordinate } from '../../utils/locationUtils';
 
 /** Booking job site from any response shape; undefined (not a guessed point) when absent/invalid. */
 function normalizeJobSite(b: any): { lat: number; lng: number } | undefined {
-  const src = b?.job_site_location ?? { lat: b?.latitude ?? b?.lat, lng: b?.longitude ?? b?.lng };
-  const point = { lat: Number(src?.lat), lng: Number(src?.lng) };
+  const src = b?.job_site_location ?? b?.jobSiteLocation;
+  const latRaw = src?.lat ?? src?.latitude ?? src?.y ?? b?.latitude ?? b?.lat;
+  const lngRaw = src?.lng ?? src?.longitude ?? src?.x ?? b?.longitude ?? b?.lng;
+  const point = { lat: Number(latRaw), lng: Number(lngRaw) };
   return isValidCoordinate(point) ? point : undefined;
 }
 import { normalizeDiscountFields, toNumber } from '../../utils/offers';

@@ -154,7 +154,7 @@ export interface CreateCustomRequestDto {
   provider_type?: 'COMPANY';
   category_id: string;
   title: string;
-  description: string;
+  description?: string | null;
   address_id: string;
   address_text: string;
   latitude: number;

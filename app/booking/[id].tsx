@@ -13,6 +13,7 @@ import {
   DocumentIcon,
   ExternalLinkIcon,
   LocationIcon,
+  NavigationIcon,
   PhoneIcon,
   RefreshIcon,
   StarIcon,
@@ -28,6 +29,10 @@ import { useCartStore } from '../../src/store/cart.store';
 import { useConfirmCompletion } from '../../src/hooks/useConfirmCompletion';
 import { useBookingDispute } from '../../src/hooks/useBookingDispute';
 import { BookingCancelModal } from '../../src/components/booking/BookingCancelModal';
+import { BookingRouteMap } from '../../src/components/booking/BookingRouteMap';
+import { BookingRouteModal } from '../../src/components/booking/BookingRouteModal';
+import { useBookingRoute } from '../../src/hooks/useBookingRoute';
+import { isValidLatLng } from '../../src/utils/polyline';
 import { BookingDisputeCard } from '../../src/components/booking/BookingDisputeCard';
 import { BookingCountdown } from '../../src/components/booking/BookingCountdown';
 import { BookingVerificationSection } from '../../src/components/booking/BookingVerificationSection';
@@ -75,7 +80,17 @@ export default function BookingDetailsScreen() {
   // Data fetching
   const { booking, isLoading, isRefetching, error, refetch } = useBookingDetails(id);
   // Live worker position only while the worker is on the way (ACCEPTED); stops on arrival/start.
-  const { trackData, error: trackError } = useBookingTrack(id, booking?.status === 'ACCEPTED');
+  const { trackData, error: trackError, refetch: refetchTrack } = useBookingTrack(id, booking?.status === 'ACCEPTED');
+  const bookingSite = isValidLatLng(booking?.job_site_location) ? booking!.job_site_location! : null;
+  const liveWorkerLocation =
+    typeof trackData?.worker_latitude === 'number' && typeof trackData?.worker_longitude === 'number'
+      ? { lat: trackData.worker_latitude, lng: trackData.worker_longitude }
+      : null;
+  const { route: bookingRoute } = useBookingRoute({
+    origin: liveWorkerLocation,
+    destination: bookingSite,
+    enabled: Boolean(booking?.status === 'ACCEPTED' && liveWorkerLocation && bookingSite),
+  });
 
   // Mutations
   const { confirmCompletion, isLoading: isConfirming } = useConfirmCompletion();
@@ -87,6 +102,7 @@ export default function BookingDetailsScreen() {
   // UI state
   const cartWorker = useCartStore((s) => s.worker);
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
+  const [routeModalVisible, setRouteModalVisible] = useState(false);
   const [disputeModalVisible, setDisputeModalVisible] = useState(false);
   const [disputeReason, setDisputeReason] = useState('');
   const [evidenceUrl, setEvidenceUrl] = useState('');
@@ -965,6 +981,26 @@ export default function BookingDetailsScreen() {
             </View>
 
             <View style={styles.card}>
+              {bookingSite ? (
+                <View style={styles.mapPreviewWrap}>
+                  <BookingRouteMap
+                    compact
+                    customerLocation={bookingSite}
+                    workerLocation={liveWorkerLocation}
+                    customerLabel={(booking.address_text || '').split(',')[0]?.trim() || 'Your location'}
+                    workerLabel={liveWorkerLocation ? (isCompanyBooking ? assignedTechnicianName || agencyName : displayWorkerName) || 'Worker' : undefined}
+                    polyline={bookingRoute?.coordinates}
+                  />
+                  {/* Transparent overlay guarantees reliable tap on Android native MapView */}
+                  <Pressable
+                    onPress={() => setRouteModalVisible(true)}
+                    style={StyleSheet.absoluteFill}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open live route map between worker and your location"
+                  />
+                </View>
+              ) : null}
+
               <View style={styles.locationRow}>
                 <View style={styles.locationIconWrap}>
                   <LocationIcon size={18} color={colors.textPrimary} strokeWidth={1.9} />
@@ -973,6 +1009,22 @@ export default function BookingDetailsScreen() {
                   {booking.address_text || 'Address on record'}
                 </Text>
               </View>
+
+              {bookingSite ? (
+                <Pressable
+                  onPress={() => setRouteModalVisible(true)}
+                  style={({ pressed }) => [styles.routeBtn, pressed && styles.routeBtnPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="View route and directions"
+                >
+                  <NavigationIcon size={16} color={colors.pureWhite} strokeWidth={2.2} />
+                  <Text style={styles.routeBtnText}>
+                    {currentStatus === 'ACCEPTED' && liveWorkerLocation
+                      ? 'Track route live'
+                      : 'View route'}
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
 
@@ -1161,6 +1213,27 @@ export default function BookingDetailsScreen() {
             )}
           </View>
         )}
+
+        {/* Live Route & Directions Modal (matches Worker App navigation UI) */}
+        <BookingRouteModal
+          visible={routeModalVisible}
+          onClose={() => setRouteModalVisible(false)}
+          bookingStatus={currentStatus}
+          customerLocation={isValidLatLng(booking.job_site_location) ? booking.job_site_location : null}
+          customerAddress={booking.address_text || 'Service address'}
+          workerLocation={
+            typeof trackData?.worker_latitude === 'number' && typeof trackData?.worker_longitude === 'number'
+              ? { lat: trackData.worker_latitude, lng: trackData.worker_longitude }
+              : null
+          }
+          workerName={isCompanyBooking ? assignedTechnicianName || agencyName : displayWorkerName}
+          workerCategory={displayCategory}
+          workerAvatar={isCompanyBooking ? assignedTechnicianPhoto : displayWorkerAvatar}
+          onCallWorker={isProfessionalAssigned || (isCompanyBooking && assignedTechnicianPhone) ? handleCall : undefined}
+          onRefreshTracking={() => {
+            refetchTrack();
+          }}
+        />
 
         {/* Cancellation Modal */}
         <BookingCancelModal
@@ -1638,6 +1711,32 @@ const createStyles = (theme: AppTheme) => {
     fontFamily: 'Inter-Medium',
     fontSize: 13,
     color: colors.textSecondary,
+  },
+  mapPreviewWrap: {
+    height: 176,
+    borderRadius: INSET_RADIUS,
+    overflow: 'hidden',
+    backgroundColor: colors.neutralFill,
+    marginBottom: 14,
+    position: 'relative',
+  },
+  routeBtn: {
+    marginTop: 14,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.buttonPrimary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  routeBtnPressed: {
+    backgroundColor: colors.buttonPrimaryPressed,
+  },
+  routeBtnText: {
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 14,
+    color: colors.pureWhite,
   },
   locationRow: {
     flexDirection: 'row',

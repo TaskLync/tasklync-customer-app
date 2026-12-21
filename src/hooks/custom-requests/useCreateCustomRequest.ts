@@ -18,10 +18,7 @@ export function useCreateCustomRequest() {
       if (dto.title.trim().length > 150) {
         throw new Error('Title cannot exceed 150 characters.');
       }
-      if (!dto.description || dto.description.trim().length < 10) {
-        throw new Error('Please describe the problem in detail (at least 10 characters).');
-      }
-      if (dto.description.trim().length > 3000) {
+      if (dto.description && dto.description.trim().length > 3000) {
         throw new Error('Description cannot exceed 3,000 characters.');
       }
       if (!dto.address_id || !dto.address_text) {
