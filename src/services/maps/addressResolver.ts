@@ -31,7 +31,7 @@ import { createSharedRequests } from '../../utils/sharedRequest';
  * waiting on it has given up.
  */
 
-const GOOGLE_TIMEOUT_MS = 4000;
+const GOOGLE_TIMEOUT_MS = 2500;
 /** Google content cached briefly (Maps Platform terms). */
 const GOOGLE_CACHE_TTL_MS = 30 * 60 * 1000;
 const NATIVE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -76,7 +76,8 @@ function findSpatialCacheHit(lat: number, lng: number, band: string, now: number
       cache.delete(k);
       continue;
     }
-    if (entry.weak || entry.band !== band) continue;
+    // Allow manual map pin lookups (band === '') to reuse a non-weak GPS cache hit within 15 m.
+    if (entry.weak || (band !== '' && entry.band !== band)) continue;
     const d = haversineM(lat, lng, entry.lat, entry.lng);
     if (d <= SPATIAL_CACHE_RADIUS_M && d < bestDist) {
       bestDist = d;
@@ -466,35 +467,42 @@ async function resolveUncached(
     devLog('proxy_empty_or_failed', { reqId, lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)), accuracyM: accuracyM ?? null, resolved: proxied?.resolved ?? null });
   }
 
-  // 2. Direct Google Geocoding + Nearby Places (only works if client key permits web services).
-  const g = await fromGoogle(lat, lng, signal);
-  if (signal.aborted) throw abortError();
-  const googleBest = g ? selectBestAddress(g, lat, lng) : null;
-
-  const fallbackCity = googleBest?.result.city || weakFallback?.city || '';
-  const fallbackCountry = googleBest?.result.country || weakFallback?.country || '';
-  const fallbackStreet = googleBest?.result.street || weakFallback?.street || '';
-  const fallbackArea = googleBest?.result.area || weakFallback?.area || '';
-  const fallbackRegion = googleBest?.result.region || weakFallback?.region || '';
-
-  const needEnrichment = !googleBest || WEAK_TIERS.includes(googleBest.tier) || googleBest.tier === 'street';
-  let nearby: AddressCandidate[] = [];
-  if (needEnrichment) {
-    nearby = await fromGoogleNearbyPlaces(lat, lng, signal, {
-      city: fallbackCity,
-      region: fallbackRegion,
-      country: fallbackCountry,
-      street: fallbackStreet,
-      area: fallbackArea,
-      accuracyM,
-      reqId,
-    });
+  // 2. Direct Google Geocoding + Nearby Places — ONLY when the backend proxy did NOT answer at all.
+  //    If the backend already ran Google Geocoding + Places Nearby (New) and returned a weak fallback,
+  //    re-calling Google web services from the device with an SDK-restricted key only adds 4–12 s of
+  //    failing round-trips. Jump straight to fast native enrichment instead.
+  let best: ReturnType<typeof selectBestAddress> = null;
+  let bestNearby: AddressCandidate[] = [];
+  if (!weakFallback) {
+    const g = await fromGoogle(lat, lng, signal);
     if (signal.aborted) throw abortError();
-  }
+    const googleBest = g ? selectBestAddress(g, lat, lng) : null;
 
-  // Keep only the top-ranked Nearby POI so scoreNearbyPoi stays authoritative over centroid tie-breakers.
-  const bestNearby = nearby.length > 0 ? [nearby[0]!] : [];
-  const best = selectBestAddress([...bestNearby, ...(g ?? [])], lat, lng);
+    const fallbackCity = googleBest?.result.city || '';
+    const fallbackCountry = googleBest?.result.country || '';
+    const fallbackStreet = googleBest?.result.street || '';
+    const fallbackArea = googleBest?.result.area || '';
+    const fallbackRegion = googleBest?.result.region || '';
+
+    const needEnrichment = !googleBest || WEAK_TIERS.includes(googleBest.tier) || googleBest.tier === 'street';
+    let nearby: AddressCandidate[] = [];
+    if (needEnrichment) {
+      nearby = await fromGoogleNearbyPlaces(lat, lng, signal, {
+        city: fallbackCity,
+        region: fallbackRegion,
+        country: fallbackCountry,
+        street: fallbackStreet,
+        area: fallbackArea,
+        accuracyM,
+        reqId,
+      });
+      if (signal.aborted) throw abortError();
+    }
+
+    // Keep only the top-ranked Nearby POI so scoreNearbyPoi stays authoritative over centroid tie-breakers.
+    bestNearby = nearby.length > 0 ? [nearby[0]!] : [];
+    best = selectBestAddress([...bestNearby, ...(g ?? [])], lat, lng);
+  }
   if (best && (!WEAK_TIERS.includes(best.tier) || !weakFallback)) {
     trackLocationEvent('geocode', {
       provider: bestNearby.length > 0 && best.tier === 'place' ? 'google_nearby' : best.source,

@@ -66,12 +66,14 @@ const nextPermissionSeq = () => ++permissionReadSeq;
 
 const DEFAULT_TARGET_ACCURACY_METERS = LOCATION_THRESHOLDS.pin.targetAccuracyM; // 20 m
 const DEFAULT_MAX_ACCEPTABLE_ACCURACY_METERS = LOCATION_THRESHOLDS.pin.maxAccuracyM; // 35 m
-const DEFAULT_TIMEOUT_MS = 9000;
+const DEFAULT_TIMEOUT_MS = 7500;
 const DEFAULT_MAX_AGE_MS = LOCATION_THRESHOLDS.pin.maxAgeMs; // 10 s
 /** Reuse a very recent, accurate Fused Location Provider fix immediately without cold-starting GPS. */
-const FAST_CACHE_MAX_AGE_MS = 30_000;
+const FAST_CACHE_MAX_AGE_MS = 45_000;
+/** Progressive Stage-1 ceiling: show a recent cached fix right away while Stage 2 refines accuracy. */
+const PROGRESSIVE_CACHE_MAX_ACCURACY_M = 100;
 /** After this wait, accept a consistent fix within maxAcceptableAccuracyMeters instead of holding until timeoutMs. */
-const EARLY_ACCEPT_MS = 1500;
+const EARLY_ACCEPT_MS = 1000;
 /** With approximate permission, waiting for a street-level fix is pointless: give up quickly. */
 const APPROXIMATE_PERMISSION_TIMEOUT_MS = 4000;
 
@@ -236,11 +238,36 @@ export const locationService = {
       maxAgeMs = DEFAULT_MAX_AGE_MS,
       allowMock = false,
       mayShowUserSettingsDialog = true,
+      onInitialLocation,
     } = options || {};
 
     const key = JSON.stringify([timeoutMs, targetAccuracyMeters, maxAcceptableAccuracyMeters, maxAgeMs, allowMock, mayShowUserSettingsDialog]);
     const existing = activeFreshPositionPromises.get(key);
-    if (existing) return existing;
+    if (existing) {
+      if (onInitialLocation) {
+        // Still offer an instant cached Stage-1 hint to a concurrent caller joining the active session.
+        void Location.getLastKnownPositionAsync({
+          maxAge: FAST_CACHE_MAX_AGE_MS,
+          requiredAccuracy: PROGRESSIVE_CACHE_MAX_ACCURACY_M,
+        })
+          .then((last) => {
+            if (!last?.coords) return;
+            const candidate = toVerified(last);
+            if (
+              Number.isFinite(candidate.lat) &&
+              Number.isFinite(candidate.lng) &&
+              !(candidate.lat === 0 && candidate.lng === 0) &&
+              candidate.accuracy <= PROGRESSIVE_CACHE_MAX_ACCURACY_M &&
+              Date.now() - candidate.timestamp <= FAST_CACHE_MAX_AGE_MS &&
+              (allowMock || !candidate.isMocked)
+            ) {
+              onInitialLocation(candidate);
+            }
+          })
+          .catch(() => {});
+      }
+      return existing;
+    }
 
     const acquisition = (async (): Promise<FreshLocationResult> => {
       const startedAt = Date.now();
@@ -302,32 +329,37 @@ export const locationService = {
         const effectiveTimeoutMs = approximateOnly ? Math.min(timeoutMs, APPROXIMATE_PERMISSION_TIMEOUT_MS) : timeoutMs;
 
         // Step 1b: Instant fast-path using OS last-known fix when it is fresh AND accurate.
-        // Avoids a 3–9 s GNSS cold start when the Fused Location Provider already has a good fix.
+        // Avoids a 3–8 s GNSS cold start when the Fused Location Provider already has a good fix.
+        // If only moderately accurate (≤ 100 m), emit it immediately as Stage 1 while Stage 2 refines.
         if (!approximateOnly) {
           const cacheStart = Date.now();
           try {
             const last = await Location.getLastKnownPositionAsync({
               maxAge: FAST_CACHE_MAX_AGE_MS,
-              requiredAccuracy: maxAcceptableAccuracyMeters,
+              requiredAccuracy: PROGRESSIVE_CACHE_MAX_ACCURACY_M,
             });
             if (last?.coords) {
               const candidate = toVerified(last);
               const ageMs = Date.now() - candidate.timestamp;
-              const usable =
+              const structurallyValid =
                 Number.isFinite(candidate.lat) &&
                 Number.isFinite(candidate.lng) &&
                 !(candidate.lat === 0 && candidate.lng === 0) &&
-                candidate.accuracy <= maxAcceptableAccuracyMeters &&
                 ageMs <= FAST_CACHE_MAX_AGE_MS &&
                 (allowMock || !candidate.isMocked);
+              const usable = structurallyValid && candidate.accuracy <= maxAcceptableAccuracyMeters;
               devPerf('LAST_KNOWN_LOCATION_RECEIVED', {
                 durationMs: Date.now() - cacheStart,
                 ageMs,
                 accuracyM: candidate.accuracy,
                 accepted: usable,
+                progressive: structurallyValid && !usable && candidate.accuracy <= PROGRESSIVE_CACHE_MAX_ACCURACY_M,
               });
               if (usable) {
                 return { success: true, location: candidate, precision: state.precision };
+              }
+              if (structurallyValid && candidate.accuracy <= PROGRESSIVE_CACHE_MAX_ACCURACY_M && onInitialLocation) {
+                onInitialLocation(candidate);
               }
             } else {
               devPerf('LAST_KNOWN_LOCATION_RECEIVED', { durationMs: Date.now() - cacheStart, accepted: false });

@@ -23,8 +23,10 @@ import { openAppSettings } from '../../utils/openAppSettings';
 
 export interface UseMyLocationButtonProps {
   onLocationFound: (coords: { lat: number; lng: number }, fix?: VerifiedLocation) => void;
+  /** Optional progressive Stage-1 callback fired immediately when a recent cached fix is available. */
+  onInitialLocation?: ((coords: { lat: number; lng: number }, fix: VerifiedLocation) => void) | undefined;
   fetchLocation?: () => Promise<{ lat: number; lng: number } | null>;
-  acquireLocation?: () => Promise<FreshLocationResult>;
+  acquireLocation?: (options?: { onInitialLocation?: (location: VerifiedLocation) => void }) => Promise<FreshLocationResult>;
   isFetching?: boolean;
   error?: LocationError | null;
   onError?: (error: LocationError) => void;
@@ -44,6 +46,7 @@ export interface UseMyLocationButtonProps {
 
 export const UseMyLocationButton: React.FC<UseMyLocationButtonProps> = ({
   onLocationFound,
+  onInitialLocation,
   fetchLocation,
   acquireLocation,
   isFetching = false,
@@ -99,7 +102,16 @@ export const UseMyLocationButton: React.FC<UseMyLocationButtonProps> = ({
     let locationError: LocationError | null = error;
 
     if (acquireLocation) {
-      const res = await acquireLocation();
+      const res = await acquireLocation(
+        onInitialLocation
+          ? {
+              onInitialLocation: (initialFix) => {
+                if (!isMountedRef.current) return;
+                onInitialLocation({ lat: initialFix.lat, lng: initialFix.lng }, initialFix);
+              },
+            }
+          : undefined
+      );
       if (res.success) {
         verifiedFix = res.location;
         resultCoords = { lat: res.location.lat, lng: res.location.lng };

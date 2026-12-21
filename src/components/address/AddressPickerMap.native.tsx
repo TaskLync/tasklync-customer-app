@@ -14,7 +14,6 @@ import {
   Pressable,
   AccessibilityInfo,
   ActivityIndicator,
-  InteractionManager,
 } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
 import MapView, { PROVIDER_GOOGLE, PROVIDER_DEFAULT } from 'react-native-maps';
@@ -120,18 +119,17 @@ export const AddressPickerMap = forwardRef<AddressPickerMapRef, AddressPickerMap
     const mapRef = useRef<MapView | null>(null);
     const isMapReadyRef = useRef<boolean>(false);
     const [isMapReady, setIsMapReady] = useState(false);
-    // Defer native MapView creation until after the navigation/Modal transition finishes.
-    // On Android Fabric, mounting a SurfaceView/GoogleMap mid-transition while a Modal is still
-    // dismissing can trigger a native WindowManager / SurfaceMountingManager crash.
+    // Defer native MapView creation by a single animation frame so the route transition commits
+    // without stalling 300–1200 ms behind unrelated animations/toasts on InteractionManager.
     const [canMountMap, setCanMountMap] = useState(false);
     useEffect(() => {
       let cancelled = false;
-      const task = InteractionManager.runAfterInteractions(() => {
+      const frame = requestAnimationFrame(() => {
         if (!cancelled) setCanMountMap(true);
       });
       return () => {
         cancelled = true;
-        task.cancel();
+        cancelAnimationFrame(frame);
       };
     }, []);
     // Crash-loop breaker (release builds only): if the previous attempt to open the native map never

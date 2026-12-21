@@ -54,9 +54,12 @@ import { ThemedStatusBar } from '../../../src/theme/ThemedStatusBar';
 import { showAlert } from '../../../src/components/feedback/AppAlert';
 
 /** How long the screen waits for saved addresses before opening on the next-best point. */
-const SAVED_ADDRESSES_WAIT_MS = 4000;
+const SAVED_ADDRESSES_WAIT_MS = 1200;
 /** Camera events within this window after a programmatic move are not the customer's doing. */
 const PROGRAMMATIC_GRACE_MS = 1500;
+/** Skip re-animating/re-geocoding Stage-2 GPS refinement when the shift from Stage-1 is negligible. */
+const PROGRESSIVE_REFINE_MIN_MOVE_M = 12;
+const PROGRESSIVE_REFINE_ACCURACY_IMPROVE_M = 10;
 /** Collapsed sheet height before it is measured (handle + address + Save). */
 const ESTIMATED_SHEET_HEIGHT = 170;
 /** The map runs this far under the sheet's rounded top corners. */
@@ -217,7 +220,7 @@ export default function AddEditAddressScreen() {
     triggerGeocode,
     fetchImmediately,
     setResult: setGeocodeResult,
-  } = useReverseGeocode({ debounceMs: 500 });
+  } = useReverseGeocode({ debounceMs: 280 });
 
   const {
     query,
@@ -341,8 +344,16 @@ export default function AddEditAddressScreen() {
         }
         return;
       }
-    } else if (!fromOnboarding && !restoredDraft && !(startAtCurrent && liveLocation) && isAddressesLoading && !waitedForAddresses) {
-      return; // the customer's saved location is about to arrive
+    } else if (
+      !fromOnboarding &&
+      !restoredDraft &&
+      !(startAtCurrent && liveLocation) &&
+      !liveLocation &&
+      !useLocationStore.getState().currentLocation &&
+      isAddressesLoading &&
+      !waitedForAddresses
+    ) {
+      return; // wait briefly only when we have no local location yet
     }
 
     const initial = resolveInitialMapLocation<Address>({
@@ -656,6 +667,30 @@ export default function AddEditAddressScreen() {
     [geocodeResult?.city, geocodeResult?.country, persistDraft, resetSearch, setGeocodeResult, setPinOrigin, showRegion]
   );
 
+  const progressiveSeedRef = useRef<{ lat: number; lng: number; accuracy: number } | null>(null);
+
+  /** Stage-1 progressive GPS: move camera and start reverse-geocoding immediately (< 50 ms) while fresh lock refines. */
+  const handleGPSInitialLocation = useCallback(
+    (coords: { lat: number; lng: number }, fix: VerifiedLocation) => {
+      userInteractedRef.current = true;
+      if (!validateServiceArea(coords).isServiceable) return;
+      progressiveSeedRef.current = { lat: coords.lat, lng: coords.lng, accuracy: fix.accuracy };
+      if (__DEV__) {
+        console.info('[LocationPerf] STAGE1_PROGRESSIVE_SHOWN', {
+          lat: Number(coords.lat.toFixed(6)),
+          lng: Number(coords.lng.toFixed(6)),
+          accuracy: fix.accuracy,
+        });
+      }
+      fetchImmediately(coords.lat, coords.lng, { accuracyM: fix.accuracy });
+      showRegion(regionAt(coords.lat, coords.lng, CLOSE_DELTA), 'gps', false, 240);
+      persistDraft(coords.lat, coords.lng);
+      setPinOrigin({ origin: 'gps', point: coords, accuracy: fix.accuracy, placeId: null });
+      setMapBanner(null);
+    },
+    [fetchImmediately, persistDraft, setPinOrigin, showRegion]
+  );
+
   /** "Use my current location" (floating button or the no-location screen). */
   const handleGPSLocationFound = (coords: { lat: number; lng: number }, fix?: VerifiedLocation) => {
     userInteractedRef.current = true; // explicit action: automatic GPS must not move the pin again
@@ -663,6 +698,8 @@ export default function AddEditAddressScreen() {
       showAlert('Outside service area', SERVICE_UNAVAILABLE_MESSAGE);
       return;
     }
+    const seed = progressiveSeedRef.current;
+    progressiveSeedRef.current = null;
     // Prefer the synchronous fix passed directly from UseMyLocationButton — React state (`verifiedLocation`)
     // may still hold the previous fix or null in the same tick.
     const accuracy =
@@ -675,14 +712,26 @@ export default function AddEditAddressScreen() {
         lng: Number(coords.lng.toFixed(6)),
         accuracy,
         timestamp: fix?.timestamp ?? null,
+        hadStage1: Boolean(seed),
       });
     }
-    // Kick off reverse geocoding immediately in parallel with map camera animation (never wait for animation).
-    fetchImmediately(coords.lat, coords.lng, { force: true, accuracyM: accuracy });
-    showRegion(regionAt(coords.lat, coords.lng, CLOSE_DELTA), 'gps', true, 320);
-    persistDraft(coords.lat, coords.lng);
+    // If Stage-1 already centred and geocoded nearly the same point with comparable accuracy, avoid
+    // a redundant camera hop and duplicate reverse-geocode request.
+    const movedFromSeed = seed ? distanceM(seed, coords) : Number.POSITIVE_INFINITY;
+    const accuracyImproved =
+      seed && accuracy !== null ? seed.accuracy - accuracy >= PROGRESSIVE_REFINE_ACCURACY_IMPROVE_M : true;
+    const needsRefine = !seed || movedFromSeed >= PROGRESSIVE_REFINE_MIN_MOVE_M || accuracyImproved;
+
     setPinOrigin({ origin: 'gps', point: coords, accuracy, placeId: null });
     setMapBanner(null);
+    if (needsRefine) {
+      fetchImmediately(coords.lat, coords.lng, { force: true, accuracyM: accuracy });
+      showRegion(regionAt(coords.lat, coords.lng, CLOSE_DELTA), 'gps', true, 300);
+      persistDraft(coords.lat, coords.lng);
+    } else if (startRef.current.status === 'ready') {
+      // Promote seed state to strong without moving the camera.
+      setStart({ ...startRef.current, strong: true });
+    }
   };
 
   const handleRetryGeocode = useCallback(() => {
@@ -942,6 +991,7 @@ export default function AddEditAddressScreen() {
             <View style={styles.noLocationAction}>
               <UseMyLocationButton
                 variant="primary"
+                onInitialLocation={handleGPSInitialLocation}
                 onLocationFound={handleGPSLocationFound}
                 onApproximateLocation={handleApproximateFromButton}
                 acquireLocation={acquireLocation}
@@ -957,6 +1007,7 @@ export default function AddEditAddressScreen() {
           <>
             <View style={[styles.floatingGPSContainer, { bottom: sheetHeight + 12 }]}>
               <UseMyLocationButton
+                onInitialLocation={handleGPSInitialLocation}
                 onLocationFound={handleGPSLocationFound}
                 onApproximateLocation={handleApproximateFromButton}
                 acquireLocation={acquireLocation}

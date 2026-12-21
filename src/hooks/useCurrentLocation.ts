@@ -99,31 +99,14 @@ export function useCurrentLocation(): UseCurrentLocationReturn {
       }
 
       try {
-        // First verify permission
-        const state = await locationService.checkLocationState();
-        if (isMountedRef.current) {
-          applyPermissionState(state);
-        }
-
-        if (!state.granted) {
+        // Single preflight inside acquireFreshGPSPosition (eliminates redundant OS permission read).
+        let freshResult = await locationService.acquireFreshGPSPosition(options);
+        if (!freshResult.success && freshResult.error.code === 'PERMISSION_DENIED') {
           const granted = await requestPermission();
-          if (!granted) {
-            const permError: LocationError = {
-              code: state.canAskAgain ? 'PERMISSION_DENIED' : 'PERMISSION_BLOCKED',
-              message: 'Location permission was denied',
-              userMessage: state.canAskAgain
-                ? 'Location permission is required to detect your current position.'
-                : 'Location permission is permanently disabled. Please enable it in Settings.',
-              canAskAgain: state.canAskAgain,
-            };
-            if (isMountedRef.current) {
-              setError(permError);
-            }
-            return { success: false, error: permError };
+          if (granted) {
+            freshResult = await locationService.acquireFreshGPSPosition(options);
           }
         }
-
-        const freshResult = await locationService.acquireFreshGPSPosition(options);
 
         if (!isMountedRef.current) {
           return freshResult;

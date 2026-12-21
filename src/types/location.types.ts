@@ -87,6 +87,12 @@ export interface FreshLocationOptions {
    * Default: true.
    */
   mayShowUserSettingsDialog?: boolean;
+
+  /**
+   * Optional Stage-1 progressive callback fired immediately when a recent OS last-known fix
+   * is available (before fresh GNSS convergence finishes) so the map can move instantly.
+   */
+  onInitialLocation?: ((location: VerifiedLocation) => void) | undefined;
 }
 
 export interface NearbyWorkersParams {
