@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DrivingRouteResult, routeApi } from '../services/api/route.api';
 import { haversineMeters, isValidLatLng, LatLng } from '../utils/polyline';
 
-const MIN_REFETCH_MOVE_METERS = 100;
+const MIN_REFETCH_MOVE_METERS = 75;
 
 export interface UseBookingRouteOptions {
   origin: LatLng | null;

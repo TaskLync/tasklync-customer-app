@@ -4,7 +4,7 @@
  * and the real Google Routes API v2 road-following polyline + alternatives.
  */
 
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import MapView, { PROVIDER_DEFAULT, PROVIDER_GOOGLE, Polyline, Region } from 'react-native-maps';
@@ -40,6 +40,18 @@ const COUNTRY_OVERVIEW: Region = {
   longitudeDelta: 14,
 };
 
+function sanitizeCoords(coords: MapCoordinate[] | undefined): MapCoordinate[] {
+  if (!Array.isArray(coords)) return [];
+  return coords.filter(
+    (p) =>
+      p &&
+      Number.isFinite(p.latitude) &&
+      Number.isFinite(p.longitude) &&
+      Math.abs(p.latitude) <= 90 &&
+      Math.abs(p.longitude) <= 180
+  );
+}
+
 const MAP_AVAILABILITY = nativeMapAvailability(
   Platform.OS,
   Constants.expoConfig?.extra?.googleMapsKey || Constants.expoConfig?.android?.config?.googleMaps?.apiKey
@@ -60,13 +72,23 @@ export const BookingRouteMap = memo(function BookingRouteMap({
   const styles = useThemedStyles(createStyles);
   const mapRef = useRef<MapView | null>(null);
   const [isMapReady, setIsMapReady] = useState(false);
+  const hasLayoutRef = useRef(false);
   const hasFittedRouteRef = useRef(false);
   const hasFittedWorkerRef = useRef(false);
   const hasInitialFittedRef = useRef(false);
+  const userInteractedRef = useRef(false);
 
   const isCustomerValid = isValidLatLng(customerLocation);
   const isWorkerValid = isValidLatLng(workerLocation);
-  const hasRealRoute = Array.isArray(polyline) && polyline.length > 1;
+  const safePolyline = useMemo(() => sanitizeCoords(polyline), [polyline]);
+  const safeAltPolylines = useMemo(
+    () =>
+      (Array.isArray(alternativePolylines) ? alternativePolylines : [])
+        .map((c) => sanitizeCoords(c))
+        .filter((c) => c.length > 1),
+    [alternativePolylines]
+  );
+  const hasRealRoute = safePolyline.length > 1;
 
   const markersTooClose =
     isCustomerValid &&
@@ -92,11 +114,11 @@ export const BookingRouteMap = memo(function BookingRouteMap({
         }
       : COUNTRY_OVERVIEW;
 
-  const fitBounds = useCallback(() => {
-    if (!mapRef.current || !isMapReady) return;
+  const fitBounds = useCallback((): boolean => {
+    if (!mapRef.current || !isMapReady || !hasLayoutRef.current) return false;
     const pts: MapCoordinate[] = [];
-    if (hasRealRoute && polyline) {
-      pts.push(...polyline);
+    if (hasRealRoute) {
+      pts.push(...safePolyline);
     } else {
       if (isWorkerValid && workerLocation) {
         pts.push({ latitude: workerLocation.lat, longitude: workerLocation.lng });
@@ -106,33 +128,43 @@ export const BookingRouteMap = memo(function BookingRouteMap({
       }
     }
 
-    if (pts.length >= 2) {
-      mapRef.current.fitToCoordinates(pts, {
-        edgePadding: compact
-          ? { top: 36, right: 36, bottom: 28, left: 36 }
-          : {
-              top: Math.max(topOffset + 24, 100),
-              right: 56,
-              bottom: Math.max(bottomPadding + 28, 210),
-              left: 56,
-            },
-        animated: !compact,
-      });
-    } else if (pts.length === 1 && pts[0]) {
-      mapRef.current.animateToRegion(
-        {
-          latitude: pts[0].latitude,
-          longitude: pts[0].longitude,
-          latitudeDelta: compact ? 0.006 : 0.012,
-          longitudeDelta: compact ? 0.006 : 0.012,
-        },
-        compact ? 0 : 450
-      );
+    if (pts.length === 0) return false;
+
+    try {
+      if (pts.length >= 2) {
+        mapRef.current.fitToCoordinates(pts, {
+          edgePadding: compact
+            ? { top: 36, right: 36, bottom: 28, left: 36 }
+            : {
+                top: Math.max(topOffset + 24, 100),
+                right: 56,
+                bottom: Math.max(bottomPadding + 28, 210),
+                left: 56,
+              },
+          animated: !compact,
+        });
+        return true;
+      } else if (pts[0]) {
+        mapRef.current.animateToRegion(
+          {
+            latitude: pts[0].latitude,
+            longitude: pts[0].longitude,
+            latitudeDelta: compact ? 0.006 : 0.012,
+            longitudeDelta: compact ? 0.006 : 0.012,
+          },
+          compact ? 0 : 450
+        );
+        return true;
+      }
+      return false;
+    } catch {
+      // Android Maps SDK throws if called before the view has a non-zero layout or during teardown.
+      return false;
     }
   }, [
     isMapReady,
     hasRealRoute,
-    polyline,
+    safePolyline,
     isWorkerValid,
     isCustomerValid,
     workerLocation,
@@ -143,28 +175,31 @@ export const BookingRouteMap = memo(function BookingRouteMap({
   ]);
 
   useEffect(() => {
-    if (!isMapReady) return;
+    if (!isMapReady || userInteractedRef.current) return;
     if (hasRealRoute && !hasFittedRouteRef.current) {
       const t = setTimeout(() => {
-        fitBounds();
-        hasFittedRouteRef.current = true;
-        hasFittedWorkerRef.current = true;
-        hasInitialFittedRef.current = true;
+        if (fitBounds()) {
+          hasFittedRouteRef.current = true;
+          hasFittedWorkerRef.current = true;
+          hasInitialFittedRef.current = true;
+        }
       }, 220);
       return () => clearTimeout(t);
     }
     if (isWorkerValid && isCustomerValid && !hasFittedWorkerRef.current) {
       const t = setTimeout(() => {
-        fitBounds();
-        hasFittedWorkerRef.current = true;
-        hasInitialFittedRef.current = true;
+        if (fitBounds()) {
+          hasFittedWorkerRef.current = true;
+          hasInitialFittedRef.current = true;
+        }
       }, 240);
       return () => clearTimeout(t);
     }
     if (!hasInitialFittedRef.current && (isCustomerValid || isWorkerValid)) {
       const t = setTimeout(() => {
-        fitBounds();
-        hasInitialFittedRef.current = true;
+        if (fitBounds()) {
+          hasInitialFittedRef.current = true;
+        }
       }, 280);
       return () => clearTimeout(t);
     }
@@ -178,17 +213,27 @@ export const BookingRouteMap = memo(function BookingRouteMap({
     if (!isWorkerValid) hasFittedWorkerRef.current = false;
   }, [isWorkerValid]);
 
+  const handleFitRoutePress = useCallback(() => {
+    userInteractedRef.current = false;
+    fitBounds();
+  }, [fitBounds]);
+
   const handleRecenterCustomer = useCallback(() => {
-    if (!mapRef.current || !isCustomerValid || !customerLocation) return;
-    mapRef.current.animateToRegion(
-      {
-        latitude: customerLocation.lat,
-        longitude: customerLocation.lng,
-        latitudeDelta: 0.008,
-        longitudeDelta: 0.008,
-      },
-      450
-    );
+    if (!mapRef.current || !isCustomerValid || !customerLocation || !hasLayoutRef.current) return;
+    userInteractedRef.current = true;
+    try {
+      mapRef.current.animateToRegion(
+        {
+          latitude: customerLocation.lat,
+          longitude: customerLocation.lng,
+          latitudeDelta: 0.008,
+          longitudeDelta: 0.008,
+        },
+        450
+      );
+    } catch {
+      // Ignore camera calls during teardown.
+    }
   }, [isCustomerValid, customerLocation]);
 
   if (!MAP_AVAILABILITY.available) {
@@ -210,9 +255,20 @@ export const BookingRouteMap = memo(function BookingRouteMap({
         userInterfaceStyle={isDark ? 'dark' : 'light'}
         initialRegion={initialRegion}
         onMapReady={() => setIsMapReady(true)}
-        onLayout={() => {
-          if (isMapReady && !hasInitialFittedRef.current && (isCustomerValid || isWorkerValid)) {
-            fitBounds();
+        onPanDrag={() => {
+          if (!compact) userInteractedRef.current = true;
+        }}
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout;
+          hasLayoutRef.current = width > 0 && height > 0;
+          if (hasLayoutRef.current && isMapReady && !userInteractedRef.current && !hasFittedRouteRef.current && (hasRealRoute || (!hasInitialFittedRef.current && (isCustomerValid || isWorkerValid)))) {
+            if (fitBounds()) {
+              hasInitialFittedRef.current = true;
+              if (hasRealRoute) {
+                hasFittedRouteRef.current = true;
+                hasFittedWorkerRef.current = true;
+              }
+            }
           }
         }}
         showsUserLocation={false}
@@ -221,9 +277,6 @@ export const BookingRouteMap = memo(function BookingRouteMap({
         showsBuildings={true}
         showsIndoors={false}
         toolbarEnabled={false}
-        loadingEnabled={true}
-        loadingIndicatorColor={ROUTE_CORE_COLOR}
-        loadingBackgroundColor={colors.bgSubtle}
         minZoomLevel={5}
         maxZoomLevel={20}
         scrollEnabled={!compact}
@@ -232,48 +285,51 @@ export const BookingRouteMap = memo(function BookingRouteMap({
         pitchEnabled={!compact}
       >
         {!compact &&
-          alternativePolylines.map((altCoords, idx) =>
-            altCoords.length > 1 ? (
-              <React.Fragment key={`alt-route-${idx}`}>
-                <Polyline
-                  coordinates={altCoords}
-                  strokeColor={ALT_ROUTE_CASING_COLOR}
-                  strokeWidth={6.5}
-                  lineCap="round"
-                  lineJoin="round"
-                  zIndex={1}
-                />
-                <Polyline
-                  coordinates={altCoords}
-                  strokeColor={ALT_ROUTE_CORE_COLOR}
-                  strokeWidth={4.5}
-                  lineCap="round"
-                  lineJoin="round"
-                  zIndex={2}
-                />
-              </React.Fragment>
-            ) : null
-          )}
+          safeAltPolylines.map((altCoords, idx) => (
+            <Polyline
+              key={`alt-casing-${idx}`}
+              coordinates={altCoords}
+              strokeColor={ALT_ROUTE_CASING_COLOR}
+              strokeWidth={6.5}
+              lineCap="round"
+              lineJoin="round"
+              zIndex={1}
+            />
+          ))}
+        {!compact &&
+          safeAltPolylines.map((altCoords, idx) => (
+            <Polyline
+              key={`alt-core-${idx}`}
+              coordinates={altCoords}
+              strokeColor={ALT_ROUTE_CORE_COLOR}
+              strokeWidth={4.5}
+              lineCap="round"
+              lineJoin="round"
+              zIndex={2}
+            />
+          ))}
 
-        {hasRealRoute && polyline && (
-          <>
-            <Polyline
-              coordinates={polyline}
-              strokeColor={ROUTE_CASING_COLOR}
-              strokeWidth={compact ? 5 : 8}
-              lineCap="round"
-              lineJoin="round"
-              zIndex={4}
-            />
-            <Polyline
-              coordinates={polyline}
-              strokeColor={ROUTE_CORE_COLOR}
-              strokeWidth={compact ? 3 : 5}
-              lineCap="round"
-              lineJoin="round"
-              zIndex={5}
-            />
-          </>
+        {hasRealRoute && (
+          <Polyline
+            key="route-casing"
+            coordinates={safePolyline}
+            strokeColor={ROUTE_CASING_COLOR}
+            strokeWidth={compact ? 5 : 8}
+            lineCap="round"
+            lineJoin="round"
+            zIndex={4}
+          />
+        )}
+        {hasRealRoute && (
+          <Polyline
+            key="route-core"
+            coordinates={safePolyline}
+            strokeColor={ROUTE_CORE_COLOR}
+            strokeWidth={compact ? 3 : 5}
+            lineCap="round"
+            lineJoin="round"
+            zIndex={5}
+          />
         )}
 
         {isWorkerValid && workerLocation && (
@@ -304,7 +360,7 @@ export const BookingRouteMap = memo(function BookingRouteMap({
             </Pressable>
           )}
           <Pressable
-            onPress={fitBounds}
+            onPress={handleFitRoutePress}
             accessibilityRole="button"
             accessibilityLabel="Fit entire route on map"
             style={({ pressed }) => [styles.controlBtn, pressed && styles.controlBtnPressed]}

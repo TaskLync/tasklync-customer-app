@@ -31,6 +31,10 @@ export function resolveNotificationRoute(payload?: RawNotificationPayload | null
         return `/booking/${targetId}`;
       }
       if (section === 'chat' && targetId) {
+        const reqId = (payload as any).requestId || (payload as any).request_id;
+        if (reqId && String(reqId) === targetId) {
+          return `/chat/request/${targetId}`;
+        }
         return `/booking/${targetId}/chat`;
       }
       if (section === 'track' && targetId) {

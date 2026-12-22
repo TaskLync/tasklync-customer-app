@@ -874,13 +874,23 @@ export const bookingApi = {
     const lat = wl?.latitude ?? raw.worker_latitude ?? raw.latitude;
     const lng = wl?.longitude ?? raw.worker_longitude ?? raw.longitude;
     const ago = typeof wl?.updated_seconds_ago === 'number' ? wl.updated_seconds_ago : undefined;
+    const rawUpdatedAt = wl?.updated_at ?? raw.last_updated_at;
     return {
       ...raw,
       booking_id: raw.booking_id ?? id,
       worker_latitude: typeof lat === 'number' ? lat : undefined,
       worker_longitude: typeof lng === 'number' ? lng : undefined,
+      accuracy_meters: typeof wl?.accuracy_meters === 'number' ? wl.accuracy_meters : undefined,
+      heading: typeof wl?.heading === 'number' ? wl.heading : null,
+      speed: typeof wl?.speed === 'number' ? wl.speed : null,
+      updated_seconds_ago: ago,
+      location_status: typeof raw.location_status === 'string' ? raw.location_status : undefined,
       last_updated_at:
-        raw.last_updated_at ?? (ago !== undefined ? new Date(Date.now() - ago * 1000).toISOString() : undefined),
+        typeof rawUpdatedAt === 'string'
+          ? rawUpdatedAt
+          : ago !== undefined
+            ? new Date(Date.now() - ago * 1000).toISOString()
+            : undefined,
       distance_to_site_m: typeof wl?.distance_to_site_meters === 'number' ? wl.distance_to_site_meters : undefined,
       eta_minutes: typeof wl?.eta_minutes_estimate === 'number' ? wl.eta_minutes_estimate : undefined,
     } as BookingTrackData;

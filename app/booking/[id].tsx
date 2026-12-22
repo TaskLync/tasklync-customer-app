@@ -80,16 +80,23 @@ export default function BookingDetailsScreen() {
   // Data fetching
   const { booking, isLoading, isRefetching, error, refetch } = useBookingDetails(id);
   // Live worker position only while the worker is on the way (ACCEPTED); stops on arrival/start.
-  const { trackData, error: trackError, refetch: refetchTrack } = useBookingTrack(id, booking?.status === 'ACCEPTED');
+  const {
+    trackData,
+    trackingStatus,
+    updatedSecondsAgo,
+    error: trackError,
+    refetch: refetchTrack,
+  } = useBookingTrack(id, booking?.status === 'ACCEPTED');
   const bookingSite = isValidLatLng(booking?.job_site_location) ? booking!.job_site_location! : null;
   const liveWorkerLocation =
     typeof trackData?.worker_latitude === 'number' && typeof trackData?.worker_longitude === 'number'
       ? { lat: trackData.worker_latitude, lng: trackData.worker_longitude }
       : null;
+  // Route origin = Customer's booking site; destination = Worker's live GPS position.
   const { route: bookingRoute } = useBookingRoute({
-    origin: liveWorkerLocation,
-    destination: bookingSite,
-    enabled: Boolean(booking?.status === 'ACCEPTED' && liveWorkerLocation && bookingSite),
+    origin: bookingSite,
+    destination: liveWorkerLocation,
+    enabled: Boolean(booking?.status === 'ACCEPTED' && bookingSite && liveWorkerLocation),
   });
 
   // Mutations
@@ -712,12 +719,18 @@ export default function BookingDetailsScreen() {
             <Text style={styles.statusTitle}>{statusInfo.title}</Text>
             <Text style={styles.statusSubtitle}>{statusInfo.subtitle}</Text>
 
-            {/* Worker on the way: distance / ETA from the server, or an honest "unavailable" */}
+            {/* Worker on the way: distance / ETA from the server, or an honest tracking state */}
             {currentStatus === 'ACCEPTED' && (trackData || trackError) ? (
               <Text style={styles.statusMeta} accessibilityLiveRegion="polite">
                 {trackData?.distance_to_site_m !== undefined
                   ? `Your worker is about ${formatWorkerDistance(trackData.distance_to_site_m)} away${trackData.eta_minutes !== undefined ? ` · about ${trackData.eta_minutes} min (estimate)` : ''}`
-                  : 'Live location is not available right now.'}
+                  : trackingStatus === 'OUTSIDE_WINDOW'
+                    ? 'Live tracking opens closer to your scheduled booking time.'
+                    : trackingStatus === 'STALE'
+                      ? 'Worker location update is stale.'
+                      : trackingStatus === 'UNAVAILABLE'
+                        ? 'Worker location temporarily unavailable.'
+                        : "Connecting to worker's location..."}
               </Text>
             ) : null}
 
@@ -983,14 +996,17 @@ export default function BookingDetailsScreen() {
             <View style={styles.card}>
               {bookingSite ? (
                 <View style={styles.mapPreviewWrap}>
-                  <BookingRouteMap
-                    compact
-                    customerLocation={bookingSite}
-                    workerLocation={liveWorkerLocation}
-                    customerLabel={(booking.address_text || '').split(',')[0]?.trim() || 'Your location'}
-                    workerLabel={liveWorkerLocation ? (isCompanyBooking ? assignedTechnicianName || agencyName : displayWorkerName) || 'Worker' : undefined}
-                    polyline={bookingRoute?.coordinates}
-                  />
+                  {/* Unmount inline MapView while full-screen modal is open so Android never holds two PROVIDER_GOOGLE MapViews simultaneously. */}
+                  {!routeModalVisible ? (
+                    <BookingRouteMap
+                      compact
+                      customerLocation={bookingSite}
+                      workerLocation={liveWorkerLocation}
+                      customerLabel={(booking.address_text || '').split(',')[0]?.trim() || 'Your location'}
+                      workerLabel={liveWorkerLocation ? (isCompanyBooking ? assignedTechnicianName || agencyName : displayWorkerName) || 'Worker' : undefined}
+                      polyline={bookingRoute?.coordinates}
+                    />
+                  ) : null}
                   {/* Transparent overlay guarantees reliable tap on Android native MapView */}
                   <Pressable
                     onPress={() => setRouteModalVisible(true)}
@@ -1214,26 +1230,30 @@ export default function BookingDetailsScreen() {
           </View>
         )}
 
-        {/* Live Route & Directions Modal (matches Worker App navigation UI) */}
-        <BookingRouteModal
-          visible={routeModalVisible}
-          onClose={() => setRouteModalVisible(false)}
-          bookingStatus={currentStatus}
-          customerLocation={isValidLatLng(booking.job_site_location) ? booking.job_site_location : null}
-          customerAddress={booking.address_text || 'Service address'}
-          workerLocation={
-            typeof trackData?.worker_latitude === 'number' && typeof trackData?.worker_longitude === 'number'
-              ? { lat: trackData.worker_latitude, lng: trackData.worker_longitude }
-              : null
-          }
-          workerName={isCompanyBooking ? assignedTechnicianName || agencyName : displayWorkerName}
-          workerCategory={displayCategory}
-          workerAvatar={isCompanyBooking ? assignedTechnicianPhoto : displayWorkerAvatar}
-          onCallWorker={isProfessionalAssigned || (isCompanyBooking && assignedTechnicianPhone) ? handleCall : undefined}
-          onRefreshTracking={() => {
-            refetchTrack();
-          }}
-        />
+        {/* Live Route & Directions Modal (mounted only while open — single active MapView on Android) */}
+        {routeModalVisible ? (
+          <BookingRouteModal
+            visible={routeModalVisible}
+            onClose={() => setRouteModalVisible(false)}
+            bookingStatus={currentStatus}
+            trackingStatus={trackingStatus}
+            updatedSecondsAgo={updatedSecondsAgo}
+            customerLocation={isValidLatLng(booking.job_site_location) ? booking.job_site_location : null}
+            customerAddress={booking.address_text || 'Service address'}
+            workerLocation={
+              typeof trackData?.worker_latitude === 'number' && typeof trackData?.worker_longitude === 'number'
+                ? { lat: trackData.worker_latitude, lng: trackData.worker_longitude }
+                : null
+            }
+            workerName={isCompanyBooking ? assignedTechnicianName || agencyName : displayWorkerName}
+            workerCategory={displayCategory}
+            workerAvatar={isCompanyBooking ? assignedTechnicianPhoto : displayWorkerAvatar}
+            onCallWorker={isProfessionalAssigned || (isCompanyBooking && assignedTechnicianPhone) ? handleCall : undefined}
+            onRefreshTracking={() => {
+              refetchTrack();
+            }}
+          />
+        ) : null}
 
         {/* Cancellation Modal */}
         <BookingCancelModal

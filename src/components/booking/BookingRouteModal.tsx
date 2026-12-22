@@ -11,6 +11,7 @@ import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -19,8 +20,10 @@ import {
 import { Image as ExpoImage } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloseIcon, PhoneIcon } from '../ui/Icon/icons';
+import { MapErrorBoundary } from '../address/MapErrorBoundary';
 import { BookingRouteMap } from './BookingRouteMap';
 import { useBookingRoute } from '../../hooks/useBookingRoute';
+import type { CustomerTrackingStatus } from '../../hooks/useBookingTrack';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
 import { formatRouteDistance, formatRouteDuration, isValidLatLng, LatLng } from '../../utils/polyline';
 
@@ -28,6 +31,8 @@ export interface BookingRouteModalProps {
   visible: boolean;
   onClose: () => void;
   bookingStatus: string;
+  trackingStatus?: CustomerTrackingStatus | undefined;
+  updatedSecondsAgo?: number | null | undefined;
   customerLocation: LatLng | null;
   customerAddress: string;
   workerLocation: LatLng | null;
@@ -38,10 +43,48 @@ export interface BookingRouteModalProps {
   onRefreshTracking?: (() => void) | undefined;
 }
 
-const ORIGIN_BLUE = '#1A73E8';
-const DEST_RED = '#EA4335';
+const WORKER_BLUE = '#1A73E8';
+const CUSTOMER_RED = '#EA4335';
 const DEFAULT_SHEET_HEIGHT = 180;
-const DEFAULT_HEADER_HEIGHT = 128;
+const DEFAULT_HEADER_HEIGHT = 136;
+
+function formatUpdatedAgo(seconds: number | null | undefined): string {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return '';
+  if (seconds < 15) return 'just now';
+  if (seconds < 60) return `${Math.round(seconds)}s ago`;
+  const mins = Math.round(seconds / 60);
+  return `${mins} min ago`;
+}
+
+function describeTrackingStatus(
+  bookingStatus: string,
+  trackingStatus: CustomerTrackingStatus | undefined,
+  updatedSecondsAgo: number | null | undefined,
+  hasWorker: boolean
+): string {
+  if (bookingStatus === 'PENDING') return 'Waiting for worker acceptance';
+  if (bookingStatus === 'IN_PROGRESS') return 'Worker is at your location';
+  if (bookingStatus === 'COMPLETED' || bookingStatus === 'AUTO_COMPLETED' || bookingStatus === 'RESOLVED') {
+    return 'Service completed';
+  }
+  const ago = formatUpdatedAgo(updatedSecondsAgo);
+  switch (trackingStatus) {
+    case 'LIVE':
+      return ago ? `Live location · ${ago}` : 'Live location active';
+    case 'UPDATING':
+      return ago ? `Updating live location · ${ago}` : 'Updating live location';
+    case 'STALE':
+      return ago ? `Location update is stale · ${ago}` : 'Location update is stale';
+    case 'OUTSIDE_WINDOW':
+      return 'Tracking opens closer to scheduled time';
+    case 'UNAVAILABLE':
+      return 'Worker location temporarily unavailable';
+    case 'CONNECTING':
+      return hasWorker ? 'Updating live location' : "Connecting to worker's location...";
+    default:
+      return hasWorker ? 'Worker location available' : "Connecting to worker's location...";
+  }
+}
 
 function shortAddress(address?: string | null): string {
   const first = (address || '').split(',')[0]?.trim();
@@ -59,6 +102,8 @@ export function BookingRouteModal({
   visible,
   onClose,
   bookingStatus,
+  trackingStatus,
+  updatedSecondsAgo,
   customerLocation,
   customerAddress,
   workerLocation,
@@ -77,10 +122,11 @@ export function BookingRouteModal({
   const hasCustomer = isValidLatLng(customerLocation);
   const hasWorker = isValidLatLng(workerLocation);
 
+  // Route origin = Customer booking location, destination = Worker latest live GPS location.
   const { route, isLoading, error, retry } = useBookingRoute({
-    origin: workerLocation,
-    destination: customerLocation,
-    enabled: visible && hasWorker && hasCustomer,
+    origin: customerLocation,
+    destination: workerLocation,
+    enabled: visible && hasCustomer && hasWorker,
   });
 
   const altPolylines = useMemo(
@@ -90,7 +136,10 @@ export function BookingRouteModal({
 
   const shortDest = useMemo(() => shortAddress(customerAddress), [customerAddress]);
   const displayWorkerName = workerName?.trim() || 'Assigned Worker';
-  const originLabel = hasWorker ? displayWorkerName : 'Waiting for live GPS';
+  const workerStatusLabel = useMemo(
+    () => describeTrackingStatus(bookingStatus, trackingStatus, updatedSecondsAgo, hasWorker),
+    [bookingStatus, trackingStatus, updatedSecondsAgo, hasWorker]
+  );
 
   const statusHeadline = route
     ? formatRouteDuration(route.durationSeconds)
@@ -114,32 +163,46 @@ export function BookingRouteModal({
     if (bookingStatus === 'PENDING') {
       bannerText = 'Live route starts once a worker accepts your booking.';
     } else if (bookingStatus === 'ACCEPTED') {
-      bannerText = 'Worker’s live location isn’t available yet. Tap to refresh.';
-      bannerPress = onRefreshTracking;
+      if (trackingStatus === 'OUTSIDE_WINDOW') {
+        bannerText = 'Live tracking opens closer to your scheduled booking time.';
+      } else if (trackingStatus === 'UNAVAILABLE') {
+        bannerText = 'Worker location temporarily unavailable. Tap to retry.';
+        bannerPress = onRefreshTracking;
+      } else if (trackingStatus === 'STALE') {
+        bannerText = 'Worker location update is stale. Tap to refresh.';
+        bannerPress = onRefreshTracking;
+      } else {
+        bannerText = "Connecting to worker's location... Tap to refresh.";
+        bannerPress = onRefreshTracking;
+      }
     }
   } else if (error) {
     bannerText = `${error} Tap to retry.`;
     bannerPress = retry;
   }
 
+  if (!visible) return null;
+
   return (
     <Modal
       visible={visible}
       animationType="slide"
-      presentationStyle="fullScreen"
+      {...(Platform.OS === 'ios' ? { presentationStyle: 'fullScreen' as const } : {})}
       onRequestClose={onClose}
     >
       <View style={styles.container}>
-        <BookingRouteMap
-          customerLocation={customerLocation}
-          workerLocation={workerLocation}
-          customerLabel={shortDest}
-          workerLabel={hasWorker ? displayWorkerName : undefined}
-          polyline={route?.coordinates}
-          alternativePolylines={altPolylines}
-          bottomPadding={sheetHeight}
-          topOffset={insets.top + headerHeight}
-        />
+        <MapErrorBoundary>
+          <BookingRouteMap
+            customerLocation={customerLocation}
+            workerLocation={workerLocation}
+            customerLabel={shortDest}
+            workerLabel={hasWorker ? displayWorkerName : undefined}
+            polyline={route?.coordinates}
+            alternativePolylines={altPolylines}
+            bottomPadding={sheetHeight}
+            topOffset={insets.top + headerHeight}
+          />
+        </MapErrorBoundary>
 
         {/* Floating Origin → Destination Navigation Header */}
         <View
@@ -159,26 +222,39 @@ export function BookingRouteModal({
           </Pressable>
 
           <View style={styles.navCard}>
+            {/* Customer location (Red) strictly ABOVE Worker location (Blue) */}
             <View style={styles.connectorCol}>
-              <View style={styles.originOuter}>
-                <View style={styles.originInner} />
+              <View style={styles.customerOuter}>
+                <View style={styles.customerDot} />
               </View>
               <View style={styles.connectorLine} />
-              <View style={styles.destDot} />
+              <View style={styles.workerOuter}>
+                <View style={styles.workerInner} />
+              </View>
             </View>
 
             <View style={styles.navRows}>
               <View style={styles.navRow}>
-                <Text style={styles.navCaption}>Worker</Text>
+                <Text style={styles.navCaption}>Your location</Text>
                 <Text style={styles.navPlace} numberOfLines={1}>
-                  {originLabel}
+                  {customerAddress || shortDest}
                 </Text>
               </View>
               <View style={styles.navDivider} />
               <View style={styles.navRow}>
-                <Text style={styles.navCaption}>Your location</Text>
+                <Text style={styles.navCaption}>Worker</Text>
                 <Text style={styles.navPlace} numberOfLines={1}>
-                  {shortDest}
+                  {displayWorkerName}
+                </Text>
+                <Text
+                  style={[
+                    styles.navStatus,
+                    trackingStatus === 'LIVE' && styles.navStatusLive,
+                    trackingStatus === 'STALE' && styles.navStatusWarn,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {workerStatusLabel}
                 </Text>
               </View>
             </View>
@@ -211,7 +287,7 @@ export function BookingRouteModal({
             <Text style={styles.etaTitle}>{statusHeadline}</Text>
             {distanceText ? <Text style={styles.etaMeta}>· {distanceText}</Text> : null}
             {isLoading && hasWorker ? (
-              <ActivityIndicator size="small" color={ORIGIN_BLUE} style={styles.spinner} />
+              <ActivityIndicator size="small" color={WORKER_BLUE} style={styles.spinner} />
             ) : null}
           </View>
 
@@ -308,7 +384,27 @@ const createStyles = ({ colors }: AppTheme) =>
       marginRight: 12,
       paddingVertical: 2,
     },
-    originOuter: {
+    customerOuter: {
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      backgroundColor: 'rgba(234, 67, 53, 0.2)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    customerDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: CUSTOMER_RED,
+    },
+    connectorLine: {
+      width: 1.5,
+      height: 28,
+      backgroundColor: colors.borderStrong,
+      marginVertical: 3,
+    },
+    workerOuter: {
       width: 14,
       height: 14,
       borderRadius: 7,
@@ -316,23 +412,11 @@ const createStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    originInner: {
+    workerInner: {
       width: 8,
       height: 8,
       borderRadius: 4,
-      backgroundColor: ORIGIN_BLUE,
-    },
-    connectorLine: {
-      width: 1.5,
-      height: 22,
-      backgroundColor: colors.borderStrong,
-      marginVertical: 3,
-    },
-    destDot: {
-      width: 10,
-      height: 10,
-      borderRadius: 5,
-      backgroundColor: DEST_RED,
+      backgroundColor: WORKER_BLUE,
     },
     navRows: {
       flex: 1,
@@ -342,16 +426,28 @@ const createStyles = ({ colors }: AppTheme) =>
     },
     navCaption: {
       fontSize: 10.5,
-      fontWeight: '500',
+      fontWeight: '600',
       color: colors.textMuted,
       textTransform: 'uppercase',
-      letterSpacing: 0.3,
+      letterSpacing: 0.35,
     },
     navPlace: {
       fontSize: 14,
       fontWeight: '600',
       color: colors.textPrimary,
       marginTop: 1,
+    },
+    navStatus: {
+      fontSize: 11.5,
+      fontWeight: '500',
+      color: colors.textSecondary,
+      marginTop: 1,
+    },
+    navStatusLive: {
+      color: '#15803D',
+    },
+    navStatusWarn: {
+      color: '#B45309',
     },
     navDivider: {
       height: StyleSheet.hairlineWidth,

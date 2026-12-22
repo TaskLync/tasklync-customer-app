@@ -282,6 +282,13 @@ export interface ListBookingsResponse {
 /**
  * 6.5 Real-time Booking Tracking Data (GET /api/v1/bookings/:id/track)
  */
+export type BookingLocationStatus =
+  | 'LIVE'
+  | 'STALE'
+  | 'UNAVAILABLE'
+  | 'OUTSIDE_WINDOW'
+  | 'NOT_APPLICABLE';
+
 export interface BookingTrackData {
   booking_id: string;
   status: BookingStatus;
@@ -292,6 +299,16 @@ export interface BookingTrackData {
   worker_phone?: string | undefined;
   worker_latitude?: number | undefined;
   worker_longitude?: number | undefined;
+  /** Horizontal GPS accuracy reported by the worker device, in metres. */
+  accuracy_meters?: number | undefined;
+  /** Heading in degrees (0-360) when available. */
+  heading?: number | null | undefined;
+  /** Speed in m/s when available. */
+  speed?: number | null | undefined;
+  /** Age of the last fix in seconds (server-computed). */
+  updated_seconds_ago?: number | undefined;
+  /** Server-reported tracking availability state. */
+  location_status?: BookingLocationStatus | undefined;
   /** ISO timestamp of the worker position (spec 9.7 `last_updated_at`); absent when unknown. */
   last_updated_at?: string | undefined;
   /** Straight-line distance from the worker to the job site, metres (server-computed). */

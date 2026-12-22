@@ -21,6 +21,22 @@ interface LabelledMarkerProps {
   label?: string | undefined;
 }
 
+function isValidMarkerCoord(c: { latitude: number; longitude: number } | null | undefined): boolean {
+  return Boolean(
+    c &&
+      Number.isFinite(c.latitude) &&
+      Number.isFinite(c.longitude) &&
+      Math.abs(c.latitude) <= 90 &&
+      Math.abs(c.longitude) <= 180 &&
+      (c.latitude !== 0 || c.longitude !== 0)
+  );
+}
+
+/**
+ * Plain `<Marker>` (matching Worker App's proven `WorkerMarker.tsx`).
+ * Avoids `Marker.Animated` / `AnimatedRegion` / `animateMarkerToCoordinate`, which can crash
+ * natively on Android under react-native-maps 1.27.x + React Native 0.86 New Architecture (Fabric).
+ */
 export const WorkerLiveMarker = memo(function WorkerLiveMarker({ coordinate, label }: LabelledMarkerProps) {
   const styles = useThemedStyles(createStyles);
   const [tracksChanges, setTracksChanges] = useState(Boolean(label));
@@ -31,13 +47,13 @@ export const WorkerLiveMarker = memo(function WorkerLiveMarker({ coordinate, lab
     return () => clearTimeout(t);
   }, [label]);
 
-  if (!Number.isFinite(coordinate.latitude) || !Number.isFinite(coordinate.longitude)) {
+  if (!isValidMarkerCoord(coordinate)) {
     return null;
   }
 
   return (
     <Marker
-      coordinate={coordinate}
+      coordinate={{ latitude: coordinate.latitude, longitude: coordinate.longitude }}
       anchor={{ x: 0.5, y: label ? 0.72 : 0.5 }}
       tracksViewChanges={tracksChanges}
       zIndex={11}
@@ -72,13 +88,13 @@ export const CustomerPinMarker = memo(function CustomerPinMarker({ coordinate, l
     return () => clearTimeout(t);
   }, [label]);
 
-  if (!Number.isFinite(coordinate.latitude) || !Number.isFinite(coordinate.longitude)) {
+  if (!isValidMarkerCoord(coordinate)) {
     return null;
   }
 
   return (
     <Marker
-      coordinate={coordinate}
+      coordinate={{ latitude: coordinate.latitude, longitude: coordinate.longitude }}
       anchor={{ x: 0.5, y: 1.0 }}
       tracksViewChanges={tracksChanges}
       zIndex={14}

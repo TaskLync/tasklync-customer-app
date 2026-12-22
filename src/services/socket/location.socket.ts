@@ -5,8 +5,10 @@ export interface WorkerLocationPayload {
   workerId: string;
   latitude: number;
   longitude: number;
+  accuracy?: number | null;
   heading?: number | null;
   speed?: number | null;
+  updatedAt?: number;
   timestamp: string;
 }
 

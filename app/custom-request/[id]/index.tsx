@@ -411,7 +411,9 @@ export default function CustomRequestDetailScreen() {
           <Text style={styles.cardHeaderTitle}>Problem Details</Text>
           <Text style={styles.problemTitle}>{request.title}</Text>
           <Text style={styles.problemTimestamp}>Submitted on {formattedDate}</Text>
-          <Text style={styles.problemDescription}>{request.description}</Text>
+          {request.description?.trim() ? (
+            <Text style={styles.problemDescription}>{request.description}</Text>
+          ) : null}
         </View>
 
         {/* Attached Photos / Videos */}
