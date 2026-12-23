@@ -7,11 +7,12 @@ import {
   KeyboardAvoidingView,
   ScrollView,
   Keyboard,
+  Pressable,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as WebBrowser from 'expo-web-browser';
 import { useRouter } from 'expo-router';
-import { ChevronLeftIcon, PhoneIcon } from '../../src/components/ui/Icon/icons';
+import { CheckIcon, ChevronLeftIcon, PhoneIcon } from '../../src/components/ui/Icon/icons';
 import Animated, { 
   useSharedValue, 
   useAnimatedStyle, 
@@ -34,6 +35,7 @@ export default function PhoneScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [phone, setPhone] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const { sendOtp, isLoading, error } = useSendOtp();
 
@@ -41,10 +43,13 @@ export default function PhoneScreen() {
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isValid = phone.length >= 10;
-  
-  // Animation for valid state
+  const canContinue = isValid && acceptedTerms;
+
+  // Animation for valid + consented state and checkbox toggle
   const buttonScale = useSharedValue(1);
-  const buttonColor = useSharedValue(colors.primaryLight); 
+  const buttonColor = useSharedValue(colors.primaryLight);
+  const checkboxProgress = useSharedValue(0);
+  const checkboxScale = useSharedValue(1);
 
   useEffect(() => {
     return () => {
@@ -75,7 +80,7 @@ export default function PhoneScreen() {
   }, []);
 
   useEffect(() => {
-    if (isValid) {
+    if (canContinue) {
       buttonScale.value = withSpring(1.03, { damping: 10, stiffness: 400 }, (finished) => {
         if (finished) {
           buttonScale.value = withSpring(1);
@@ -85,10 +90,32 @@ export default function PhoneScreen() {
     } else {
       buttonColor.value = withTiming(colors.primaryLight, { duration: 200 });
     }
-  }, [isValid]);
+  }, [canContinue, colors.primary, colors.primaryLight, buttonScale, buttonColor]);
+
+  useEffect(() => {
+    checkboxProgress.value = withTiming(acceptedTerms ? 1 : 0, { duration: 160 });
+    if (acceptedTerms) {
+      checkboxScale.value = withSpring(0.92, { damping: 14, stiffness: 420 }, (finished) => {
+        if (finished) {
+          checkboxScale.value = withSpring(1, { damping: 14, stiffness: 360 });
+        }
+      });
+    } else {
+      checkboxScale.value = withSpring(1, { damping: 15, stiffness: 360 });
+    }
+  }, [acceptedTerms, checkboxProgress, checkboxScale]);
 
   const animatedButtonStyle = useAnimatedStyle(() => ({
     transform: [{ scale: buttonScale.value }],
+  }));
+
+  const animatedCheckboxBoxStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: checkboxScale.value }],
+  }));
+
+  const animatedCheckIconStyle = useAnimatedStyle(() => ({
+    opacity: checkboxProgress.value,
+    transform: [{ scale: 0.65 + 0.35 * checkboxProgress.value }],
   }));
 
   const handleInputFocus = useCallback(() => {
@@ -100,11 +127,14 @@ export default function PhoneScreen() {
     }, Platform.OS === 'ios' ? 60 : 120);
   }, []);
 
+  const handleToggleTerms = useCallback(() => {
+    setAcceptedTerms((prev) => !prev);
+  }, []);
+
   const handleContinue = () => {
-    if (isValid && !isLoading) {
-      Keyboard.dismiss();
-      sendOtp(phone);
-    }
+    if (!canContinue || isLoading) return;
+    Keyboard.dismiss();
+    sendOtp(phone);
   };
 
   const handleOpenLink = async (url: string) => {
@@ -184,26 +214,51 @@ export default function PhoneScreen() {
             />
           </View>
 
-          <Text style={styles.legalText}>
-            By continuing, you agree to our{' '}
-            <Text
-              style={styles.legalLink}
-              onPress={() => handleOpenLink('https://tasklync.pk/terms')}
-              accessibilityRole="link"
-              accessibilityLabel="Terms of Service"
+          <View style={styles.consentRow}>
+            <Pressable
+              onPress={handleToggleTerms}
+              hitSlop={12}
+              accessibilityRole="checkbox"
+              accessibilityLabel="Agree to Terms of Service and Privacy Policy"
+              accessibilityState={{ checked: acceptedTerms }}
+              style={styles.checkboxHitArea}
+              testID="terms-consent-checkbox"
             >
-              Terms of Service
+              <Animated.View
+                style={[
+                  styles.checkboxBox,
+                  acceptedTerms && styles.checkboxBoxChecked,
+                  animatedCheckboxBoxStyle,
+                ]}
+              >
+                <Animated.View style={animatedCheckIconStyle}>
+                  <CheckIcon size={13} color={colors.pureWhite} strokeWidth={2.6} />
+                </Animated.View>
+              </Animated.View>
+            </Pressable>
+
+            <Text style={styles.legalText}>
+              By continuing, you agree to our{' '}
+              <Text
+                style={styles.legalLink}
+                onPress={() => handleOpenLink('https://tasklync.pk/terms')}
+                accessibilityRole="link"
+                accessibilityLabel="Terms of Service"
+              >
+                Terms of Service
+              </Text>
+              {' '}and{' '}
+              <Text
+                style={styles.legalLink}
+                onPress={() => handleOpenLink('https://tasklync.pk/privacy')}
+                accessibilityRole="link"
+                accessibilityLabel="Privacy Policy"
+              >
+                Privacy Policy
+              </Text>
+              .
             </Text>
-            {' '}and{' '}
-            <Text
-              style={styles.legalLink}
-              onPress={() => handleOpenLink('https://tasklync.pk/privacy')}
-              accessibilityRole="link"
-              accessibilityLabel="Privacy Policy"
-            >
-              Privacy Policy
-            </Text>
-          </Text>
+          </View>
         </ScrollView>
 
         <View style={[styles.bottomContainer, { paddingBottom: activeBottomPadding }]}>
@@ -212,10 +267,10 @@ export default function PhoneScreen() {
               variant="primary"
               size="lg"
               fullWidth
-              disabled={!isValid}
+              disabled={!canContinue || isLoading}
               loading={isLoading}
               onPress={handleContinue}
-              style={{ backgroundColor: isValid ? colors.primary : colors.primaryLight }}
+              style={{ backgroundColor: canContinue ? colors.primary : colors.primaryLight }}
               label="Continue"
             />
           </Animated.View>
@@ -264,14 +319,40 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   inputContainer: {
     marginBottom: 20,
   },
+  consentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  checkboxHitArea: {
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.bgCard,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxBoxChecked: {
+    backgroundColor: colors.primaryDark,
+    borderColor: colors.primaryDark,
+  },
   legalText: {
+    flex: 1,
     fontFamily: fontFamily.jakarta.regular,
-    fontSize: 12,
+    fontSize: 13,
     color: colors.textMuted,
-    lineHeight: 18,
+    lineHeight: 20,
   },
   legalLink: {
-    color: colors.primary,
+    color: colors.primaryDark,
     fontFamily: fontFamily.jakarta.medium,
     textDecorationLine: 'underline',
   },

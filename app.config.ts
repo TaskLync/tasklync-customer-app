@@ -92,12 +92,22 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'ACCESS_COARSE_LOCATION',
       'ACCESS_FINE_LOCATION',
       'CAMERA',
-      'READ_EXTERNAL_STORAGE',
-      'WRITE_EXTERNAL_STORAGE',
       'RECEIVE_BOOT_COMPLETED',
       'VIBRATE',
       'POST_NOTIFICATIONS',
       'WAKE_LOCK',
+    ],
+    // Play Store compliance: prevent Expo plugins from merging broad media/storage/mic permissions.
+    // Image/video picking uses Android's system Photo Picker (no READ_MEDIA_* required on Android 13+),
+    // and the camera is only used for photos (no microphone/audio recording).
+    blockedPermissions: [
+      'android.permission.RECORD_AUDIO',
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+      'android.permission.READ_MEDIA_IMAGES',
+      'android.permission.READ_MEDIA_VIDEO',
+      'android.permission.READ_MEDIA_AUDIO',
+      'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
     ],
   },
   plugins: [
@@ -129,6 +139,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-camera',
       {
         cameraPermission: 'Allow $(PRODUCT_NAME) to access your camera.',
+        recordAudioAndroid: false,
       },
     ],
     [
@@ -143,8 +154,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         color: BRAND_GREEN,
         defaultChannel: 'tasklync_general_notifications',
         sounds: [
-          './assets/sounds/receive_message.mp3',
-          './assets/sounds/send_message.mp3',
+          './assets/sounds/message_receive.wav',
+          './assets/sounds/message_send.wav',
         ],
       },
     ],

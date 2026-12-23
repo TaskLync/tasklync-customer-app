@@ -85,7 +85,8 @@ export const WorkerCardHorizontal = memo<WorkerCardHorizontalProps>(({
 
   const isOnline = worker.availabilityStatus === 'AVAILABLE';
   const profession = worker.categories?.[0] || 'Home Service';
-  const ratingValue = worker.avgRating > 0 ? worker.avgRating.toFixed(1) : '5.0';
+  const hasRating = typeof worker.avgRating === 'number' && worker.avgRating > 0;
+  const ratingValue = hasRating ? worker.avgRating.toFixed(1) : '';
   const reviewCount = worker.totalReviews || 0;
   // Real measurement only: customer coords vs worker coords. Hidden when unknown (never a default).
   const customerCoords = useCustomerCoords();
@@ -169,9 +170,15 @@ export const WorkerCardHorizontal = memo<WorkerCardHorizontalProps>(({
 
           {/* Compact Metadata Row: ⭐ Star + rating, (reviews), dot, location/distance */}
           <View style={styles.metaRow}>
-            <StarIcon size={13} color="#F59E0B" fill="#F59E0B" style={styles.starIcon} />
-            <Text style={styles.ratingText}>{ratingValue}</Text>
-            <Text style={styles.reviewsText}>({reviewCount})</Text>
+            {hasRating ? (
+              <>
+                <StarIcon size={13} color="#F59E0B" fill="#F59E0B" style={styles.starIcon} />
+                <Text style={styles.ratingText}>{ratingValue}</Text>
+                <Text style={styles.reviewsText}>({reviewCount})</Text>
+              </>
+            ) : (
+              <Text style={styles.reviewsText}>New</Text>
+            )}
             {distance ? (
               <>
                 <Text style={styles.separatorDot}>•</Text>

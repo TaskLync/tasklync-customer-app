@@ -359,11 +359,10 @@ export default function BookingDetailsScreen() {
     (workerProfile as any)?.phoneNumber ||
     null;
 
-  // Rating & review count
+  // Rating & review count (never fall back to a hardcoded fake rating)
   const displayRating =
     (typeof workerProfile?.avgRating === 'number' && workerProfile.avgRating > 0 ? workerProfile.avgRating : null) ||
-    (typeof cartWorker?.avgRating === 'number' && cartWorker.avgRating > 0 ? cartWorker.avgRating : null) ||
-    5.0;
+    (typeof cartWorker?.avgRating === 'number' && cartWorker.avgRating > 0 ? cartWorker.avgRating : null);
   const displayReviewCount =
     (typeof workerProfile?.totalReviews === 'number' && workerProfile.totalReviews > 0 ? workerProfile.totalReviews : null) ||
     null;
@@ -918,11 +917,15 @@ export default function BookingDetailsScreen() {
                       <Text style={styles.workerCategory} numberOfLines={1}>
                         {displayCategory}
                       </Text>
-                      <View style={styles.metaDot} />
-                      <StarIcon size={11} color={colors.starFilled} fill={colors.starFilled} />
-                      <Text style={styles.workerRatingText}>{displayRating.toFixed(1)}</Text>
-                      {typeof displayReviewCount === 'number' && displayReviewCount > 0 ? (
-                        <Text style={styles.workerReviewCount}>({displayReviewCount})</Text>
+                      {displayRating !== null ? (
+                        <>
+                          <View style={styles.metaDot} />
+                          <StarIcon size={11} color={colors.starFilled} fill={colors.starFilled} />
+                          <Text style={styles.workerRatingText}>{displayRating.toFixed(1)}</Text>
+                          {typeof displayReviewCount === 'number' && displayReviewCount > 0 ? (
+                            <Text style={styles.workerReviewCount}>({displayReviewCount})</Text>
+                          ) : null}
+                        </>
                       ) : null}
                     </View>
                   </View>

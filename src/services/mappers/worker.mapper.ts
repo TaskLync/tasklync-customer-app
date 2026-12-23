@@ -624,8 +624,6 @@ export const mapRawReviewSummary = (raw: any): ReviewSummaryData => {
     ? raw.average_rating
     : typeof raw?.avgRating === 'number'
     ? raw.avgRating
-    : total > 0
-    ? 5.0
     : 0;
 
   return {

@@ -108,10 +108,20 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       unregister().catch(() => {});
     }
 
-    // Subscribe to push token rotations
+    // Subscribe to push token rotations (update local store so dedup never goes stale)
     const tokenSub = pushService.addPushTokenListener(async (tokenData) => {
-      if (tokenData?.data && useAuthStore.getState().isAuthenticated) {
-        await notificationApi.registerPushToken(String(tokenData.data)).catch(() => {});
+      const nextToken = tokenData?.data ? String(tokenData.data) : null;
+      if (!nextToken || !useAuthStore.getState().isAuthenticated) return;
+      const store = useNotificationStore.getState();
+      if (nextToken === store.pushToken && store.tokenRegisteredForUserId === useAuthStore.getState().user?.id) {
+        return;
+      }
+      store.setPushToken(nextToken);
+      const ok = await notificationApi.registerPushToken(nextToken).catch(() => false);
+      if (ok && useAuthStore.getState().user?.id) {
+        store.setTokenRegisteredForUser(useAuthStore.getState().user!.id);
+      } else {
+        store.setTokenRegisteredForUser(null);
       }
     });
 

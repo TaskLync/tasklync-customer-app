@@ -91,6 +91,14 @@ export const PROFILE_MENU_SECTIONS: ProfileMenuSectionConfig[] = [
         subtitle: 'Manage hidden workers and blocked list',
         route: '/profile/blocked-workers',
       },
+      {
+        id: 'delete-account',
+        icon: 'Trash2',
+        label: 'Delete account',
+        subtitle: 'Permanently delete your Tasklync account and data',
+        action: 'delete_account',
+        tone: 'danger',
+      },
     ],
   },
 ];

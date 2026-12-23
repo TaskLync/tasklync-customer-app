@@ -11,15 +11,9 @@ const CURRENCY_KEY = 'app_currency_pref';
 export function useAppPreferences() {
   const queryClient = useQueryClient();
 
-  const [language, setLanguageState] = useState<LanguageCode>(() => {
-    const saved = storage.getString(LANGUAGE_KEY);
-    return saved === 'ur' ? 'ur' : 'en';
-  });
+  const [language, setLanguageState] = useState<LanguageCode>('en');
 
-  const [currency, setCurrencyState] = useState<CurrencyCode>(() => {
-    const saved = storage.getString(CURRENCY_KEY);
-    return saved === 'USD' ? 'USD' : 'PKR';
-  });
+  const [currency, setCurrencyState] = useState<CurrencyCode>('PKR');
 
   // Sync mutation to backend
   const updateBackendMutation = useMutation({

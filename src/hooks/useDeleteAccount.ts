@@ -26,7 +26,15 @@ export function useDeleteAccount() {
       setIsDeleting(true);
 
       try {
-        // 1. Server-side deletion call
+        // 1. Detach push token while the session is still valid (soft delete marks the account inactive).
+        try {
+          await Promise.race([
+            unregister(),
+            new Promise((resolve) => setTimeout(resolve, 4000)),
+          ]);
+        } catch (_e) {}
+
+        // 2. Server-side deletion — never fake success on failure (Play Store policy).
         try {
           await apiClient.delete('/users/me', {
             data: {
@@ -36,25 +44,22 @@ export function useDeleteAccount() {
             },
           });
         } catch (err: any) {
-          // If network is completely offline, allow fallback delete
-          if (err?.response?.status && err.response.status >= 500) {
-            throw err;
-          }
+          const serverMsg =
+            err?.response?.data?.message ||
+            err?.response?.data?.error?.message ||
+            'Could not delete your account. Check your connection and try again.';
+          throw new Error(serverMsg);
         }
 
         // Single success haptic (Peak-End Rule)
 
-        // 2. Full Multi-system Session Teardown Cascade
-        // Step 2a: Disconnect WebSockets and unregister push notifications
+        // 3. Full Multi-system Session Teardown Cascade
+        // Step 3a: Disconnect WebSockets
         try {
           socketService.disconnect();
         } catch (_e) {}
 
-        try {
-          await unregister();
-        } catch (_e) {}
-
-        // Step 2b: In-memory TanStack Query Cache clearance
+        // Step 3b: In-memory TanStack Query Cache clearance
         queryClient.clear();
 
         // Step 2c: Reset Zustand Stores

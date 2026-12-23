@@ -224,11 +224,39 @@ export default function OTPScreen() {
             </Text>
             <Text style={styles.subtitle}>
               {OTP_COPY.subtitle(OTP_CONFIG.length)}
-              {'\n'}
-              <Text style={styles.phone} accessibilityLabel={OTP_COPY.a11y.phone(phoneEnding)}>
-                {maskedPhone}
-              </Text>
             </Text>
+            <View
+              style={styles.phoneRow}
+              accessible
+              accessibilityLabel={OTP_COPY.a11y.phone(phoneEnding)}
+            >
+              {maskedPhone.split(/([•]+)/).filter(Boolean).map((segment, idx) =>
+                segment.startsWith('•') ? (
+                  <View
+                    key={`mask-${idx}`}
+                    style={styles.phoneMaskGroup}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                  >
+                    {Array.from(segment).map((_, dotIdx) => (
+                      <View key={dotIdx} style={styles.phoneDotCell}>
+                        <View style={styles.phoneDot} />
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text
+                    key={`txt-${idx}`}
+                    style={styles.phone}
+                    allowFontScaling={false}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                  >
+                    {segment}
+                  </Text>
+                ),
+              )}
+            </View>
 
             {/* 5. Code */}
             <View style={styles.otpWrap}>
@@ -373,10 +401,36 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     ...textStyles.body1,
     color: colors.textSubtle,
   },
+  phoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: textStyles.body1.lineHeight,
+  },
   phone: {
     fontFamily: fontFamily.inter.medium,
+    fontSize: textStyles.body1.fontSize,
+    lineHeight: textStyles.body1.lineHeight,
     letterSpacing: letterSpacing.wide,
+    fontVariant: ['tabular-nums'],
     color: colors.textStrong,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
+  },
+  phoneMaskGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  phoneDotCell: {
+    width: 8,
+    height: textStyles.body1.lineHeight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  phoneDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: colors.textStrong,
   },
   otpWrap: {
     marginTop: spacing['3xl'],

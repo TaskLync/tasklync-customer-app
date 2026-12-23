@@ -2,9 +2,9 @@ import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { Platform, AppState } from 'react-native';
 import { ChimeSlot } from './chimeSlot';
 
-// Sound assets required via Metro bundler
-const SEND_SOUND_ASSET = require('../../../assets/sounds/send_message.mp3');
-const RECEIVE_SOUND_ASSET = require('../../../assets/sounds/receive_message.mp3');
+// Sound assets required via Metro bundler (canonical PCM WAV, Android-safe filenames)
+const SEND_SOUND_ASSET = require('../../../assets/sounds/message_send.wav');
+const RECEIVE_SOUND_ASSET = require('../../../assets/sounds/message_receive.wav');
 
 const SEND_VOLUME = 0.85;
 const RECEIVE_VOLUME = 0.95;

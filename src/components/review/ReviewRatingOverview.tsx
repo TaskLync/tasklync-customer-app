@@ -27,7 +27,7 @@ export const ReviewRatingOverview = ({ summary, style }: ReviewRatingOverviewPro
       ? summary.average
       : 'avgRating' in summary
       ? summary.avgRating
-      : 5.0;
+      : 0;
 
   const total =
     'total' in summary
@@ -61,7 +61,7 @@ export const ReviewRatingOverview = ({ summary, style }: ReviewRatingOverviewPro
     <View
       style={[styles.container, style]}
       accessible
-      accessibilityLabel={`Rated ${average.toFixed(1)} out of 5 from ${countLabel}`}
+      accessibilityLabel={average > 0 ? `Rated ${average.toFixed(1)} out of 5 from ${countLabel}` : 'No ratings yet'}
     >
       <View style={styles.topRow}>
         <View style={styles.scoreCol}>

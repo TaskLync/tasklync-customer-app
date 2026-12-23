@@ -278,15 +278,8 @@ export const userApi = {
    * Delete Current User Account (DELETE /users/me)
    */
   deleteAccount: async (): Promise<void> => {
+    await apiClient.delete('/users/me');
     userStorage.remove(PROFILE_CACHE_KEY);
-    const token = useAuthStore.getState().accessToken;
-    if (token) {
-      try {
-        await apiClient.delete('/users/me');
-      } catch (_e) {
-        // Fallback
-      }
-    }
   },
 
   /**

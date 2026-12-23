@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Constants from 'expo-constants';
 import {
   ArrowLeftIcon,
   DocumentIcon,
@@ -118,8 +119,8 @@ export default function SettingsScreen() {
           />
 
           <AppVersionRow
-            version="v1.0.0"
-            buildNumber="Build 37"
+            version={`v${Constants.expoConfig?.version ?? '1.0.0'}`}
+            buildNumber={Constants.nativeBuildVersion ? `Build ${Constants.nativeBuildVersion}` : 'Production'}
             icon={<InfoIcon size={18} color={colors.iconSecondary} />}
           />
         </SettingsSection>

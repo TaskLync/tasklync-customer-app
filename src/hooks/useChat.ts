@@ -149,7 +149,7 @@ export function useChat(bookingId: string) {
           if (room) {
             if (room.id) {
               roomIdRef.current = room.id;
-              if (room.id !== bookingId) {
+              if (room.id !== bookingId && AppState.currentState === 'active') {
                 chatSocket.joinRoom(room.id);
               }
             }

@@ -18,10 +18,9 @@ import {
   checkoutSpace,
   getCheckoutColors,
 } from '../../src/components/booking/checkout/checkoutTokens';
-import { useCurrentUser, useUpdateProfile, useUploadAvatar, useUpdatePreferences } from '../../src/hooks/useProfile';
+import { useCurrentUser, useUpdateProfile, useUploadAvatar } from '../../src/hooks/useProfile';
 import { useEditProfileForm } from '../../src/hooks/useEditProfileForm';
 import { AvatarUploadRing } from '../../src/components/profile/AvatarUploadRing';
-import { PreferenceToggleRow } from '../../src/components/profile/PreferenceToggleRow';
 import { fontFamily, radius, spacing } from '../../src/design';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme/useAppTheme';
 import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
@@ -38,7 +37,6 @@ export default function EditProfileScreen() {
   const { user } = useCurrentUser();
   const { updateProfile, isUpdating } = useUpdateProfile();
   const { uploadAvatar, uploadProgress, isUploading } = useUploadAvatar();
-  const { updatePreferences } = useUpdatePreferences();
 
   const {
     name,
@@ -256,37 +254,6 @@ export default function EditProfileScreen() {
             </View>
           </View>
 
-          {/* 3. Redesigned Preferences Section */}
-          <View style={styles.sectionBlock}>
-            <Text style={styles.sectionLabel} accessibilityRole="header">
-              Preferences
-            </Text>
-
-            <View style={styles.preferencesCard}>
-              <PreferenceToggleRow
-                label="Display language"
-                subtitle="App interface language"
-                options={[
-                  { label: 'English', value: 'en' },
-                  { label: 'اردو', value: 'ur' },
-                ]}
-                selectedValue={user?.preferred_language || 'en'}
-                onSelect={(val) => updatePreferences({ preferred_language: val as any })}
-              />
-
-              <PreferenceToggleRow
-                label="Currency"
-                subtitle="Estimates and invoices"
-                options={[
-                  { label: 'PKR', value: 'PKR' },
-                  { label: 'USD', value: 'USD' },
-                ]}
-                selectedValue={user?.preferred_currency || 'PKR'}
-                onSelect={(val) => updatePreferences({ preferred_currency: val as any })}
-                isLast
-              />
-            </View>
-          </View>
         </ScrollView>
 
         {/* Photo Selection BottomSheet */}

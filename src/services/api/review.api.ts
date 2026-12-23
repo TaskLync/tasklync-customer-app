@@ -162,7 +162,7 @@ export const reviewApi = {
       res.data?.data ||
       res.data || {
         worker_id: workerId,
-        average: 5.0,
+        average: 0,
         total: 0,
         distribution: { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 },
         top_tags: [],

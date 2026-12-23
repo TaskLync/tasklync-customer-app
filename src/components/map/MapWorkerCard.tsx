@@ -131,10 +131,14 @@ export const MapWorkerCard: FC<MapWorkerCardProps> = ({
         {/* Rating & Distance (Inter numbers) */}
         <View style={styles.metaRow}>
           <View style={styles.metaBadge}>
-            <StarIcon size={12} color="#F59E0B" fill="#F59E0B" />
-            <Text style={styles.ratingText}>
-              {worker.avgRating ? worker.avgRating.toFixed(1) : '4.9'}
-            </Text>
+            {worker.avgRating > 0 ? (
+              <>
+                <StarIcon size={12} color="#F59E0B" fill="#F59E0B" />
+                <Text style={styles.ratingText}>{worker.avgRating.toFixed(1)}</Text>
+              </>
+            ) : (
+              <Text style={styles.ratingText}>New</Text>
+            )}
           </View>
 
           <View style={styles.dotSeparator} />

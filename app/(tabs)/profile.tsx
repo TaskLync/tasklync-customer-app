@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Linking, Platform } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Constants from 'expo-constants';
 import { LogoutIcon } from '../../src/components/ui/Icon/icons';
 
 import { useCurrentUser } from '../../src/hooks/useProfile';
@@ -89,12 +90,15 @@ export default function ProfileScreen() {
       }
 
       if (item.action === 'rate_app') {
-        const iosStoreUrl = 'https://apps.apple.com/app/id6440000000?action=write-review';
-        const androidStoreUrl = 'market://details?id=pk.tasklync.customer';
-        try {
-          const url = Platform.OS === 'ios' ? iosStoreUrl : androidStoreUrl;
-          await Linking.openURL(url);
-        } catch {}
+        const androidStoreUrl = 'market://details?id=com.tasklync.user';
+        const androidWebFallback = 'https://play.google.com/store/apps/details?id=com.tasklync.user';
+        if (Platform.OS === 'android') {
+          try {
+            await Linking.openURL(androidStoreUrl);
+          } catch {
+            Linking.openURL(androidWebFallback).catch(() => {});
+          }
+        }
         return;
       }
 
@@ -176,7 +180,10 @@ export default function ProfileScreen() {
 
         {/* 5. Version & Security Footer */}
         <View style={styles.footerNote}>
-          <Text style={styles.versionText}>Tasklync v1.0.0 (Build 38)</Text>
+          <Text style={styles.versionText}>
+            Tasklync v{Constants.expoConfig?.version ?? '1.0.0'}
+            {Constants.nativeBuildVersion ? ` (Build ${Constants.nativeBuildVersion})` : ''}
+          </Text>
         </View>
       </ScrollView>
 
