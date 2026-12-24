@@ -194,11 +194,13 @@ export function useChat(bookingId: string) {
   // 3. Socket Channel Lifecycle & Auto Re-join on Reconnection
   useEffect(() => {
     if (!bookingId) return;
-    chatSocket.joinRoom(bookingId);
-    if (roomIdRef.current && roomIdRef.current !== bookingId) {
-      chatSocket.joinRoom(roomIdRef.current);
+    if (AppState.currentState === 'active') {
+      chatSocket.joinRoom(bookingId);
+      if (roomIdRef.current && roomIdRef.current !== bookingId) {
+        chatSocket.joinRoom(roomIdRef.current);
+      }
+      markRead();
     }
-    markRead();
 
     const unsubscribeConnect = socketService.on('connect', () => {
       // a reconnect while backgrounded must not re-announce presence (it would suppress the push)

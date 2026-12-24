@@ -4,7 +4,6 @@ import { useSocketStore } from '../../store/socket.store';
 
 class SocketService {
   private socket: Socket | null = null;
-  private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   /** Token used for the current socket instance — avoids redundant reconnects */
   private currentToken: string | null = null;
@@ -204,7 +203,10 @@ class SocketService {
     this.socket.on('connect', () => {
       this.clearTimers();
       useSocketStore.getState().setConnected();
-      this.startHeartbeat();
+      // Do NOT run a global unconditional heartbeat here: heartbeats renew chat-room
+      // presence TTL on the server, so a backgrounded or non-chat screen would keep
+      // room presence alive forever and suppress chat push notifications.
+      // useChat.ts sends 'heartbeat' strictly while a chat screen is open & active.
       console.log('[SocketService] Connected —', this.socket?.id);
     });
 
@@ -261,14 +263,6 @@ class SocketService {
    * ping/pong at the protocol level; emitting 'ping' as an app event was
    * incorrect and caused "Unknown event" errors on some server configurations.
    */
-  private startHeartbeat(): void {
-    this.heartbeatInterval = setInterval(() => {
-      if (this.socket?.connected) {
-        this.socket.emit('heartbeat');
-      }
-    }, SOCKET_CONFIG.HEARTBEAT_INTERVAL_MS);
-  }
-
   /**
    * Exponential-backoff reconnect scheduler.
    * Uses the delay ladder defined in SOCKET_CONFIG.RECONNECT_DELAYS_MS.
@@ -297,10 +291,6 @@ class SocketService {
   }
 
   private clearTimers(): void {
-    if (this.heartbeatInterval) {
-      clearInterval(this.heartbeatInterval);
-      this.heartbeatInterval = null;
-    }
     if (this.reconnectTimeout) {
       clearTimeout(this.reconnectTimeout);
       this.reconnectTimeout = null;

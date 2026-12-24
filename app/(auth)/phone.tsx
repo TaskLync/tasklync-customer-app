@@ -45,11 +45,9 @@ export default function PhoneScreen() {
   const isValid = phone.length >= 10;
   const canContinue = isValid && acceptedTerms;
 
-  // Animation for valid + consented state and checkbox toggle
+  // Animation for valid + consented state
   const buttonScale = useSharedValue(1);
   const buttonColor = useSharedValue(colors.primaryLight);
-  const checkboxProgress = useSharedValue(0);
-  const checkboxScale = useSharedValue(1);
 
   useEffect(() => {
     return () => {
@@ -92,30 +90,8 @@ export default function PhoneScreen() {
     }
   }, [canContinue, colors.primary, colors.primaryLight, buttonScale, buttonColor]);
 
-  useEffect(() => {
-    checkboxProgress.value = withTiming(acceptedTerms ? 1 : 0, { duration: 160 });
-    if (acceptedTerms) {
-      checkboxScale.value = withSpring(0.92, { damping: 14, stiffness: 420 }, (finished) => {
-        if (finished) {
-          checkboxScale.value = withSpring(1, { damping: 14, stiffness: 360 });
-        }
-      });
-    } else {
-      checkboxScale.value = withSpring(1, { damping: 15, stiffness: 360 });
-    }
-  }, [acceptedTerms, checkboxProgress, checkboxScale]);
-
   const animatedButtonStyle = useAnimatedStyle(() => ({
     transform: [{ scale: buttonScale.value }],
-  }));
-
-  const animatedCheckboxBoxStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: checkboxScale.value }],
-  }));
-
-  const animatedCheckIconStyle = useAnimatedStyle(() => ({
-    opacity: checkboxProgress.value,
-    transform: [{ scale: 0.65 + 0.35 * checkboxProgress.value }],
   }));
 
   const handleInputFocus = useCallback(() => {
@@ -224,17 +200,11 @@ export default function PhoneScreen() {
               style={styles.checkboxHitArea}
               testID="terms-consent-checkbox"
             >
-              <Animated.View
-                style={[
-                  styles.checkboxBox,
-                  acceptedTerms && styles.checkboxBoxChecked,
-                  animatedCheckboxBoxStyle,
-                ]}
-              >
-                <Animated.View style={animatedCheckIconStyle}>
+              <View style={[styles.checkboxBox, acceptedTerms && styles.checkboxBoxChecked]}>
+                {acceptedTerms ? (
                   <CheckIcon size={13} color={colors.pureWhite} strokeWidth={2.6} />
-                </Animated.View>
-              </Animated.View>
+                ) : null}
+              </View>
             </Pressable>
 
             <Text style={styles.legalText}>
@@ -321,7 +291,7 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   },
   consentRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 12,
   },
   checkboxHitArea: {
@@ -350,6 +320,8 @@ const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
     fontSize: 13,
     color: colors.textMuted,
     lineHeight: 20,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   legalLink: {
     color: colors.primaryDark,
