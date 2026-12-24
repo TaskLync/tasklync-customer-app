@@ -117,44 +117,33 @@ export default function SummaryScreen() {
     bookingIdempotency.clear();
   };
 
-  const goToSuccess = async (booking: BookingDetails) => {
+  const goToSuccess = (booking: BookingDetails) => {
     const bookingId = booking.id;
     promo.reset();
+    finishCheckout();
+
+    // Navigate immediately once the server has durably committed the booking.
+    router.replace({ pathname: '/booking/success', params: { bookingId } } as any);
+
+    // Non-blocking background sync:
+    // 1. booking-service already wrote booking.created (payment_method: CASH_ON_DELIVERY) to its
+    //    transactional outbox so payment-service auto-provisions the COD row via Kafka.
+    //    Triggering initiateCodPayment in parallel is an idempotent belt-and-suspenders fast path
+    //    (PAYMENT_ALREADY_EXISTS is expected and ignored) without blocking the customer for 1-2s.
+    if (!bookingId.startsWith('b-') && !bookingId.startsWith('TL-')) {
+      const amount = booking.estimated_total ?? 0;
+      void initiateCodPayment(
+        bookingId,
+        amount > 0 ? amount : undefined,
+        booking.worker_id,
+      ).catch(() => {});
+    }
+
+    // 2. Refresh booking lists & offers after navigation starts so they don't compete for bandwidth.
     queryClient.invalidateQueries({ queryKey: ['bookings-list'] });
     queryClient.invalidateQueries({ queryKey: ['bookings'] });
     queryClient.invalidateQueries({ queryKey: ['active-booking'] });
     queryClient.invalidateQueries({ queryKey: ['checkout-offers'] });
-
-    if (!bookingId.startsWith('b-') && !bookingId.startsWith('TL-')) {
-      const amount = booking.estimated_total ?? 0;
-      const { success, error, code } = await initiateCodPayment(
-        bookingId,
-        amount > 0 ? amount : undefined,
-        booking.worker_id,
-      );
-      if (!success && code !== 'PAYMENT_ALREADY_EXISTS') {
-        showAlert("Couldn't confirm payment", error || 'Check your connection and try again.', [
-          {
-            text: 'Try again',
-            onPress: () => {
-              goToSuccess(booking);
-            },
-          },
-          {
-            text: 'Go to My Bookings',
-            style: 'cancel',
-            onPress: () => {
-              finishCheckout();
-              router.replace('/(tabs)/bookings' as any);
-            },
-          },
-        ]);
-        return;
-      }
-    }
-
-    finishCheckout();
-    router.replace({ pathname: '/booking/success', params: { bookingId } } as any);
   };
 
   const handleDiscountFailure = (failure: DiscountFailure) => {
@@ -167,7 +156,7 @@ export default function SummaryScreen() {
           text: 'Continue without it',
           onPress: async () => {
             const retry = await submit({});
-            if (retry.booking && retry.booking.id) await goToSuccess(retry.booking);
+            if (retry.booking && retry.booking.id) goToSuccess(retry.booking);
             else handleSubmitFailure(retry);
           },
         },
@@ -210,7 +199,7 @@ export default function SummaryScreen() {
     }
     if (result.booking && result.booking.id) {
       checkoutHold.forget();
-      await goToSuccess(result.booking);
+      goToSuccess(result.booking);
     } else {
       handleSubmitFailure(result);
     }

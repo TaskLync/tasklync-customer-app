@@ -513,21 +513,13 @@ export const bookingApi = {
         finalWorkerName = cached.name;
         finalWorkerAvatar = cached.avatarUrl || cached.avatar_url || finalWorkerAvatar;
       } else {
-        try {
-          const profile = await workerApi.getWorkerProfile(targetWorkerId);
-          if (profile?.name && !isGenericWorkerName(profile.name)) {
-            finalWorkerName = profile.name;
-          }
-          if (profile?.avatarUrl) {
-            finalWorkerAvatar = profile.avatarUrl;
-          }
-          if ((profile as any)?.phone || (profile as any)?.phone_number) {
-            finalPhone = (profile as any).phone || (profile as any).phone_number || finalPhone;
-          }
-          localStorage.cacheWorkerProfile(targetWorkerId, profile);
-        } catch {
-          // Graceful fallback
-        }
+        // Never block navigation to Booking Success on a secondary profile enrichment call.
+        void workerApi
+          .getWorkerProfile(targetWorkerId)
+          .then((profile) => {
+            localStorage.cacheWorkerProfile(targetWorkerId, profile);
+          })
+          .catch(() => {});
       }
     }
 
