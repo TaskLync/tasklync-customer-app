@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import { useAuthStore, whenAuthReady } from '../../store/auth.store';
 import { socketService } from '../socket/socket.service';
 import { classifyError, isCancelledError } from './errorClassifier';
+import { reportAppError } from '../observability/errorReporter';
 import {
   createRefreshCoordinator,
   decideOnUnauthorized,
@@ -324,10 +325,22 @@ apiClient.interceptors.response.use(
       message: errorMessage,
       details: rawError?.details,
       status: error.response?.status,
+      requestId: classified.requestId,
       retryAfterSeconds: classified.retryAfterSeconds,
       isNetworkError: classified.category === 'NETWORK_ERROR',
       isTimeout: classified.category === 'REQUEST_TIMEOUT',
     };
+
+    if (classified.category === 'SERVER_ERROR' || classified.category === 'UNKNOWN_ERROR') {
+      reportAppError({
+        category: classified.category,
+        code: apiError.code,
+        requestId: apiError.requestId,
+        status: apiError.status,
+        message: classified.message,
+        context: { method: originalRequest?.method, endpoint: endpointOf(url) },
+      });
+    }
 
     return Promise.reject(apiError);
   }

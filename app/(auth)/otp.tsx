@@ -64,7 +64,20 @@ export default function OTPScreen() {
   const { resendOtp, isLoading: isResending } = useResendOtp();
 
   const inFlightRef = useRef<boolean>(false);
+  const resendInFlightRef = useRef<boolean>(false);
   const attemptIdRef = useRef<number>(0);
+
+  // Guard against missing phone param (e.g. deep link or navigation state reset)
+  useEffect(() => {
+    if (!phone || !phone.trim()) {
+      showToast({
+        id: OTP_CONFIG.toastIds.verifyError,
+        message: 'Phone number missing. Please enter your number again.',
+        variant: 'error',
+      });
+      router.replace(OTP_CONFIG.phoneRoute as Href);
+    }
+  }, [phone, router, showToast]);
 
   const isCountingDown = timeLeft > 0;
   const canResend = !isCountingDown;
@@ -147,28 +160,37 @@ export default function OTPScreen() {
 
   // Resend: only after the cooldown, never while a resend is already in flight.
   const handleResend = useCallback(async () => {
-    if (!canResend || isResending || !phone) {
+    if (!canResend || isResending || resendInFlightRef.current || !phone) {
       return;
     }
+    resendInFlightRef.current = true;
 
     // Invalidate any older in-flight verification
     attemptIdRef.current++;
     inFlightRef.current = false;
 
-    const result = await resendOtp(phone);
-    if (result.success) {
-      const nextInterval =
-        result.expiresIn && result.expiresIn > 0 ? result.expiresIn : OTP_CONFIG.resendCooldownSeconds;
-      setTimeLeft(nextInterval);
-      setOtp('');
-      setOtpState('idle');
-      setErrorMessage(null);
-      showToast({ id: OTP_CONFIG.toastIds.resend, message: OTP_COPY.resendSuccess, variant: 'success' });
-    } else {
-      // Do NOT restart the countdown on failure, so the user can retry immediately.
-      const msg = result.error || OTP_COPY.resendFailed;
+    try {
+      const result = await resendOtp(phone);
+      if (result.success) {
+        const nextInterval =
+          result.expiresIn && result.expiresIn > 0 ? result.expiresIn : OTP_CONFIG.resendCooldownSeconds;
+        setTimeLeft(nextInterval);
+        setOtp('');
+        setOtpState('idle');
+        setErrorMessage(null);
+        showToast({ id: OTP_CONFIG.toastIds.resend, message: OTP_COPY.resendSuccess, variant: 'success' });
+      } else {
+        // Do NOT restart the countdown on failure, so the user can retry immediately.
+        const msg = result.error || OTP_COPY.resendFailed;
+        setErrorMessage(msg);
+        showToast({ id: OTP_CONFIG.toastIds.resend, message: msg, variant: 'error' });
+      }
+    } catch (err) {
+      const msg = mapOtpVerificationError(err).message || OTP_COPY.resendFailed;
       setErrorMessage(msg);
       showToast({ id: OTP_CONFIG.toastIds.resend, message: msg, variant: 'error' });
+    } finally {
+      resendInFlightRef.current = false;
     }
   }, [canResend, isResending, phone, resendOtp, showToast]);
 

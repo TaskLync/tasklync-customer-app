@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { WorkerNearby } from '../types/worker.types';
 import { workerApi } from '../services/api/worker.api';
 import { useLocationStore } from '../store/location.store';
-import { FAISALABAD_CENTER } from '../config/serviceArea.config';
+import { isLocationInServiceArea } from '../config/serviceArea.config';
 import { localStorage } from '../services/storage/local.storage';
 import { resolveWorkerDistance } from '../utils/locationUtils';
 
@@ -25,7 +25,9 @@ export const useCompanies = (params?: UseCompaniesParams) => {
     !isNaN(Number(selectedAddress.lat)) &&
     !isNaN(Number(selectedAddress.lng))
       ? { lat: Number(selectedAddress.lat), lng: Number(selectedAddress.lng) }
-      : currentLocation ?? FAISALABAD_CENTER;
+      : currentLocation ?? null;
+
+  const isOutsideServiceArea = Boolean(activeCoords && !isLocationInServiceArea(activeCoords));
 
   const lat = params?.lat ?? activeCoords?.lat;
   const lng = params?.lng ?? activeCoords?.lng;
@@ -40,6 +42,7 @@ export const useCompanies = (params?: UseCompaniesParams) => {
 
   const query = useQuery({
     queryKey: ['companies', queryParams],
+    enabled: !isOutsideServiceArea,
     queryFn: async (): Promise<{ companies: WorkerNearby[]; total: number }> => {
       try {
         const apiParams: { page?: number; limit?: number; lat?: number; lng?: number; category?: string } = {
@@ -77,6 +80,7 @@ export const useCompanies = (params?: UseCompaniesParams) => {
       }
     },
     initialData: () => {
+      if (isOutsideServiceArea) return undefined;
       const cached = localStorage.getGeneric<WorkerNearby[]>(CACHE_COMPANIES_KEY);
       if (cached?.data && cached.data.length > 0) {
         return {
@@ -96,7 +100,9 @@ export const useCompanies = (params?: UseCompaniesParams) => {
 
   const customerCoords = activeCoords ? { lat: activeCoords.lat, lng: activeCoords.lng } : null;
 
-  const verifiedCompanies = (query.data?.companies ?? [])
+  const verifiedCompanies = isOutsideServiceArea
+    ? []
+    : (query.data?.companies ?? [])
     .filter((c) => c.providerType === 'COMPANY' || c.isCompany === true)
     .map((company) => {
       const { distanceMeters, distanceLabel } = resolveWorkerDistance(company, customerCoords);

@@ -80,8 +80,12 @@ export function useNetworkStatus(): NetworkStatus {
       }, NETWORK_CONFIG.DEBOUNCE_MS);
     };
 
-    // Initial fetch
-    NetInfo.fetch().then(handleNetInfoChange);
+    // Initial fetch (guarded against rare native NetInfo rejections)
+    NetInfo.fetch()
+      .then(handleNetInfoChange)
+      .catch(() => {
+        // Keep last known status; event listener will update on next transition.
+      });
 
     // Continuous subscription
     const unsubscribe = NetInfo.addEventListener(handleNetInfoChange);

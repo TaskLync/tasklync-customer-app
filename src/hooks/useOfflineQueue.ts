@@ -11,13 +11,16 @@ export type MutationExecutor = (request: QueuedRequest) => Promise<any>;
 
 const defaultExecutors: Record<string, MutationExecutor> = {
   CREATE_BOOKING: async (req) => {
+    if (!req.idempotencyKey) {
+      throw new Error('Cannot replay booking creation without an idempotency key.');
+    }
     return apiClient.post('/bookings', req.payload, {
       headers: { 'Idempotency-Key': req.idempotencyKey },
     });
   },
   CANCEL_BOOKING: async (req) => {
     const bookingId = req.payload?.bookingId || req.payload?.id;
-    return apiClient.post(`/bookings/${bookingId}/cancel`, req.payload, {
+    return apiClient.patch(`/bookings/${bookingId}/cancel`, req.payload, {
       headers: { 'Idempotency-Key': req.idempotencyKey },
     });
   },

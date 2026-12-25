@@ -52,6 +52,8 @@ import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme/use
 import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
 import { showAlert } from '../../src/components/feedback/AppAlert';
 import { useBookNow } from '../../src/hooks/useBookNow';
+import { useServiceArea } from '../../src/hooks/useServiceArea';
+import { SERVICE_UNAVAILABLE_MESSAGE } from '../../src/config/serviceArea.config';
 import { canBookFutureSlot } from '../../src/utils/bookNow';
 import { profileLoadMessage } from '../../src/utils/workerProfileLoad';
 import { BookNowServiceSheet } from '../../src/components/worker/BookNowServiceSheet';
@@ -106,6 +108,7 @@ export default function WorkerProfileScreen() {
   } = useWorkerReviews(id || '');
   const { images: portfolioImages } = useWorkerPortfolio(id || '');
   const { offers: workerOffers, isLoading: isOffersLoading } = useWorkerOffers(id || '');
+  const { isOutsideServiceArea } = useServiceArea();
   const bookNow = useBookNow(worker, services);
   const cartWorkerName = useCartStore((s) => s.worker?.name);
 
@@ -325,15 +328,26 @@ export default function WorkerProfileScreen() {
             <CustomQuoteCard
               providerName={worker.name}
               hasFixedServices={!isServicesEmpty && !isServicesError}
-              onPress={() =>
+              onPress={() => {
+                if (isOutsideServiceArea) {
+                  showAlert(
+                    "We're not available in your area yet",
+                    SERVICE_UNAVAILABLE_MESSAGE,
+                    [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Change location', onPress: () => router.push('/profile/addresses' as any) },
+                    ]
+                  );
+                  return;
+                }
                 router.push({
                   pathname: '/custom-request/new' as any,
                   params: {
                     workerId: worker.id,
                     categoryId: worker.categories?.[0] || '',
                   },
-                })
-              }
+                });
+              }}
               style={styles.section}
             />
           ) : null}
@@ -395,9 +409,18 @@ export default function WorkerProfileScreen() {
         workerName={worker.name}
         onChat={handleChat}
         onBookNow={handleBookNow}
-        isWorkerAvailable={isAvailable}
+        isWorkerAvailable={isAvailable && !isOutsideServiceArea}
         isStarting={bookNow.isStarting}
-        notice={bookNow.notice}
+        notice={
+          bookNow.notice ??
+          (isOutsideServiceArea
+            ? {
+                text: SERVICE_UNAVAILABLE_MESSAGE,
+                actionLabel: 'Change location',
+                onAction: () => router.push('/profile/addresses' as any),
+              }
+            : null)
+        }
       />
 
       <BookNowServiceSheet

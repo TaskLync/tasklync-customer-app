@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Tabs, useRouter } from 'expo-router';
 import { notificationQueue } from '../../src/services/notifications/notification-queue';
 import { TabBar } from '../../src/components/layout/TabBar';
+export { RouteErrorBoundary as ErrorBoundary } from '../../src/components/feedback/RouteErrorBoundary';
 
 export default function TabsLayout() {
   const router = useRouter();

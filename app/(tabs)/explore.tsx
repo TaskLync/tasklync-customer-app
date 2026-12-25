@@ -15,10 +15,12 @@ import { WorkerListRow, WorkerListRowSkeleton } from '../../src/components/worke
 import { SkeletonGroup } from '../../src/components/ui/Skeleton';
 import { Chip } from '../../src/components/ui/Chip';
 import { EmptyState } from '../../src/components/feedback/EmptyState';
+import { ServiceAreaUnavailable } from '../../src/components/feedback/ServiceAreaUnavailable';
 import { useSearch } from '../../src/hooks/useSearch';
 import { useRecentSearches } from '../../src/hooks/useRecentSearches';
 import { useCategories } from '../../src/hooks/useCategories';
 import { useCustomerCoords } from '../../src/hooks/useCustomerCoords';
+import { useServiceArea } from '../../src/hooks/useServiceArea';
 import { useNetworkStatus } from '../../src/hooks/useNetworkStatus';
 import { typography } from '../../src/design/typography';
 import { AutocompleteSuggestion, DEFAULT_FILTERS, FilterState } from '../../src/types/search.types';
@@ -41,6 +43,7 @@ export default function ExploreScreen() {
   const scrollY = useSharedValue(0);
   const filterSheetRef = useRef<BottomSheetRef>(null);
   const hasLocation = useCustomerCoords() !== null;
+  const { isOutsideServiceArea, selectedLocationLabel } = useServiceArea();
 
   // Arriving from the Home search bar (`focus=1`): put the cursor in the field once, then drop
   // the param so later visits to this tab don't pop the keyboard again.
@@ -238,6 +241,16 @@ export default function ExploreScreen() {
   /* ─────────────── Body states ─────────────── */
 
   const renderEmpty = () => {
+    if (isOutsideServiceArea) {
+      return (
+        <View style={styles.emptyState}>
+          <ServiceAreaUnavailable
+            locationLabel={selectedLocationLabel}
+            onChangeLocation={() => router.push('/profile/addresses' as any)}
+          />
+        </View>
+      );
+    }
     if (isLoading) {
       return (
         <SkeletonGroup accessibilityLabel="Loading workers">
@@ -304,7 +317,7 @@ export default function ExploreScreen() {
     [isPlaceholderData, styles.stale, workers.length, isLoadingMore]
   );
 
-  const showSuggestionsDropdown = query.trim().length >= 2 && suggestions.length > 0;
+  const showSuggestionsDropdown = !isOutsideServiceArea && query.trim().length >= 2 && suggestions.length > 0;
 
   return (
     <View style={styles.container}>
@@ -325,7 +338,7 @@ export default function ExploreScreen() {
 
       <View style={styles.listContainer}>
         <FlashList
-          data={isLoading || isError ? [] : workers}
+          data={isOutsideServiceArea || isLoading || isError ? [] : workers}
           extraData={isPlaceholderData}
           renderItem={renderItem}
           keyExtractor={(item) => item.id}
@@ -342,7 +355,13 @@ export default function ExploreScreen() {
             if (hasMore && !isLoadingMore) loadMore();
           }}
           onEndReachedThreshold={0.7}
-          ListHeaderComponent={hasSearchIntent ? renderResultsHeader() : renderBrowseHeader()}
+          ListHeaderComponent={
+            isOutsideServiceArea
+              ? null
+              : hasSearchIntent
+              ? renderResultsHeader()
+              : renderBrowseHeader()
+          }
           ListEmptyComponent={renderEmpty()}
           ListFooterComponent={
             isLoadingMore ? (

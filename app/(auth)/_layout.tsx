@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+export { RouteErrorBoundary as ErrorBoundary } from '../../src/components/feedback/RouteErrorBoundary';
 
 export default function AuthLayout() {
   return (

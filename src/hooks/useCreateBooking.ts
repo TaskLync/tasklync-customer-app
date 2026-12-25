@@ -30,6 +30,8 @@ export interface SubmitResult {
   error: string | null;
   /** True only when the backend verified the slot is taken (booking or another customer's live hold). */
   conflict?: boolean;
+  /** True when a timeout/dropped connection left booking outcome uncertain (keep same idempotency key). */
+  uncertainOutcome?: boolean;
   discountFailure?: DiscountFailure;
   /** Why the backend refused (or why the request did not complete), plus the attempt reference support can look up. */
   failure?: BookingFailure & { attemptRef: string };
@@ -210,14 +212,32 @@ export function useCreateBooking() {
         // Decided only from what the backend reported. Booking details are left untouched in every case:
         // the screen decides what to do with the selected slot.
         const failure = classifyBookingFailure(err);
+        if (failure.code === 'SERVICE_AREA_UNAVAILABLE') {
+          const msg = SERVICE_UNAVAILABLE_MESSAGE;
+          setError(msg);
+          return { booking: null, error: msg, conflict: false, failure: { ...failure, message: msg, attemptRef } };
+        }
         const conflict = failure.kind === 'slot_taken';
         if (failure.kind === 'slot_taken' || failure.kind === 'time_unavailable' || failure.kind === 'worker_unavailable') {
           // The calendar must stop offering this time: pull this worker's real slots.
           invalidateAvailability(workerId);
         }
-        const msg = failure.message || "Couldn't place your booking. Please try again.";
+        const isUncertain =
+          Boolean(err?.isTimeout || err?.isNetworkError) ||
+          failure.code === 'REQUEST_TIMEOUT' ||
+          failure.code === 'NETWORK_ERROR' ||
+          failure.code === 'GATEWAY_TIMEOUT';
+        const msg = isUncertain
+          ? "We couldn't confirm your booking yet. Please tap retry or check your bookings before placing another order."
+          : failure.message || "Couldn't place your booking. Please try again.";
         setError(msg);
-        return { booking: null, error: msg, conflict, failure: { ...failure, attemptRef } };
+        return {
+          booking: null,
+          error: msg,
+          conflict,
+          uncertainOutcome: isUncertain,
+          failure: { ...failure, attemptRef },
+        };
       }
     } finally {
       inFlight.current = false;

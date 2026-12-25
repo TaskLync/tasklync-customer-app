@@ -49,12 +49,24 @@ export const queryClient = new QueryClient({
       // Default fallback: 5 minutes stale time, 30 minutes gc time
       staleTime: 5 * 60 * 1000,
       gcTime: 30 * 60 * 1000,
-      // 401/403 already went through the single refresh + retry in api/client.ts; retrying here
-      // only repeats it. Everything else (network, 5xx, 429) keeps 2 retries.
-      retry: (failureCount, error: any) =>
-        error?.status === 401 || error?.status === 403 ? false : failureCount < 2,
-      retryDelay: (attemptIndex) =>
-        Math.min(1000 * 2 ** attemptIndex, NETWORK_CONFIG.MAX_RETRY_DELAY_MS),
+      // Only retry transient failures (network drops, timeouts, 408, 429, 5xx).
+      // Never waste retries on 400, 401, 403, 404, 409, or 422 errors.
+      retry: (failureCount, error: any) => {
+        if (failureCount >= 2) return false;
+        const status = error?.status ?? error?.response?.status;
+        if (typeof status === 'number') {
+          return status === 408 || status === 429 || (status >= 500 && status <= 599);
+        }
+        return Boolean(error?.isRetryable || error?.isNetworkError || error?.isTimeout);
+      },
+      retryDelay: (attemptIndex, error: any) => {
+        if (typeof error?.retryAfterSeconds === 'number' && error.retryAfterSeconds > 0) {
+          return Math.min(error.retryAfterSeconds * 1000, NETWORK_CONFIG.MAX_RETRY_DELAY_MS);
+        }
+        const base = Math.min(1000 * 2 ** attemptIndex, NETWORK_CONFIG.MAX_RETRY_DELAY_MS);
+        const jitter = Math.random() * 250;
+        return Math.min(base + jitter, NETWORK_CONFIG.MAX_RETRY_DELAY_MS);
+      },
       networkMode: 'offlineFirst',
       refetchOnWindowFocus: false,
       refetchOnReconnect: true,

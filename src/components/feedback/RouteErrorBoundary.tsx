@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { HomeIcon } from '../ui/Icon/icons';
 import { ErrorState } from './ErrorState';
+import { reportAppError } from '../../services/observability/errorReporter';
 import { fontFamily } from '../../design/typography';
 import { radius } from '../../design/radius';
 import { useAuthStore } from '../../store/auth.store';
@@ -24,6 +25,18 @@ export function RouteErrorBoundary({ error, retry }: RouteErrorBoundaryProps) {
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const [showStack, setShowStack] = useState(false);
+
+  useEffect(() => {
+    reportAppError(
+      {
+        category: 'UNKNOWN_ERROR',
+        code: 'ROUTE_RENDER_ERROR',
+        message: error?.message || 'Unexpected route render error',
+        context: { errorName: error?.name },
+      },
+      error,
+    );
+  }, [error]);
 
   const handleGoHome = () => {
     try {

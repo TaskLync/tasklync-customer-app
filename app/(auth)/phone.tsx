@@ -27,6 +27,7 @@ import { PhoneInput } from '@components/ui/Input/PhoneInput';
 import { IconButton } from '@components/ui/Button/IconButton';
 import { fontFamily } from '@design/index';
 import { useSendOtp } from '@hooks/useAuth';
+import { useUIStore } from '@store/index';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme/useAppTheme';
 
 export default function PhoneScreen() {
@@ -37,7 +38,8 @@ export default function PhoneScreen() {
   const [phone, setPhone] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
-  const { sendOtp, isLoading, error } = useSendOtp();
+  const { sendOtp, isLoading, error, clearError } = useSendOtp();
+  const showToast = useUIStore((state) => state.showToast);
 
   const scrollViewRef = useRef<ScrollView>(null);
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -121,7 +123,9 @@ export default function PhoneScreen() {
         await Linking.openURL(url);
       }
     } catch {
-      Linking.openURL(url).catch(() => {});
+      Linking.openURL(url).catch(() => {
+        showToast({ type: 'error', title: "Couldn't open link. Please try again." });
+      });
     }
   };
 
@@ -183,7 +187,10 @@ export default function PhoneScreen() {
           <View style={styles.inputContainer}>
             <PhoneInput
               value={phone}
-              onChangeText={setPhone}
+              onChangeText={(text) => {
+                if (error) clearError();
+                setPhone(text);
+              }}
               error={error ?? ''}
               onSubmitEditing={handleContinue}
               onFocus={handleInputFocus}

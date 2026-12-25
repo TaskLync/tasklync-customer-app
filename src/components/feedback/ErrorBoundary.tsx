@@ -1,6 +1,7 @@
 import { Component, ErrorInfo, ReactNode, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { ErrorState } from './ErrorState';
+import { reportAppError } from '../../services/observability/errorReporter';
 import { fontFamily } from '../../design/typography';
 import { radius } from '../../design/radius';
 import { useThemedStyles, type AppTheme } from '../../theme/useAppTheme';
@@ -39,9 +40,18 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    if (__DEV__) {
-      console.error('[ErrorBoundary] Caught render error:', error, errorInfo);
-    }
+    reportAppError(
+      {
+        category: 'UNKNOWN_ERROR',
+        code: 'REACT_RENDER_ERROR',
+        message: error?.message || 'Unexpected render error',
+        context: {
+          errorName: error?.name,
+          hasComponentStack: Boolean(errorInfo?.componentStack),
+        },
+      },
+      error,
+    );
     this.props.onError?.(error, errorInfo);
   }
 

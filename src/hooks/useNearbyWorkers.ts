@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import { NearbyWorkersParams } from '../types';
 import { useCustomerCoords } from './useCustomerCoords';
+import { useServiceArea } from './useServiceArea';
 import { workerApi } from '../services/api/worker.api';
 import { roundCoordForQuery, rememberWorkerCoords } from '../utils/locationUtils';
 
@@ -18,6 +19,7 @@ function sameFiltersIgnoringPosition(prev: unknown, next: Record<string, unknown
 export const useNearbyWorkers = (params?: Partial<NearbyWorkersParams>) => {
   // Same customer position as every other worker list. null = unknown (never a fixed city centre).
   const activeCoords = useCustomerCoords();
+  const { isOutsideServiceArea } = useServiceArea();
 
   // Poll only while the screen showing these workers is focused. Tab screens stay mounted, so
   // without this the home list kept polling every minute while the customer was on another tab.
@@ -67,7 +69,7 @@ export const useNearbyWorkers = (params?: Partial<NearbyWorkersParams>) => {
       res?.workers?.forEach(rememberWorkerCoords);
       return res;
     },
-    enabled: hasCoordinates,
+    enabled: hasCoordinates && !isOutsideServiceArea,
     // Cached → fresh fix (or the customer moving) re-keys the query; keep showing the previous
     // results while the new request runs instead of flashing a skeleton — but only when just the
     // position changed (a new category/filter must never show the old filter's workers).
@@ -87,10 +89,11 @@ export const useNearbyWorkers = (params?: Partial<NearbyWorkersParams>) => {
   });
 
   return {
-    workers: query.data || [],
-    isLoading: query.isLoading,
+    workers: isOutsideServiceArea ? [] : (query.data || []),
+    isLoading: isOutsideServiceArea ? false : query.isLoading,
     /** False until the customer's position is known: the query has not run, so "no results" would be wrong. */
     hasLocation: hasCoordinates,
+    isOutsideServiceArea,
     /** A background refresh is running while results are already shown. */
     isRefreshing: query.isFetching && !query.isLoading,
     isError: query.isError,

@@ -13,17 +13,22 @@ import { PromoBannerSection } from '../../src/components/home/PromoBannerSection
 import { PROMO_BANNERS_QUERY_KEY } from '../../src/hooks/usePromoBanners';
 import { AllWorkersSection } from '../../src/components/home/AllWorkersSection';
 import { CustomRefreshControl } from '../../src/components/feedback/CustomRefreshControl';
+import { ServiceAreaUnavailable } from '../../src/components/feedback/ServiceAreaUnavailable';
+import { useRouter } from 'expo-router';
 
 import { useCategories } from '../../src/hooks/useCategories';
 import { useCompanies } from '../../src/hooks/useCompanies';
 import { useLocation } from '../../src/hooks/useLocation';
+import { useServiceArea } from '../../src/hooks/useServiceArea';
 
 import { useThemedStyles, type AppTheme } from '../../src/theme/useAppTheme';
 import { ThemedStatusBar } from '../../src/theme/ThemedStatusBar';
 
 export default function HomeScreen() {
   const styles = useThemedStyles(createStyles);
+  const router = useRouter();
   const queryClient = useQueryClient();
+  const { isOutsideServiceArea, selectedLocationLabel } = useServiceArea();
   const { refetch: refetchCategories } = useCategories();
   const { refetch: refetchCompanies } = useCompanies({ limit: 10 });
   const {
@@ -86,18 +91,29 @@ export default function HomeScreen() {
           <PromoBannerSection />
         </View>
 
-        {/* 5. Companies Section (Single Horizontal Row) */}
-        <View style={styles.sectionSpacer}>
-          <CompanyRow />
-        </View>
-        
-        {/* 6. Nearby Workers Section */}
-        <View style={styles.sectionSpacer}>
-          <NearbyWorkersList />
-        </View>
+        {isOutsideServiceArea ? (
+          <View style={styles.sectionSpacer}>
+            <ServiceAreaUnavailable
+              locationLabel={selectedLocationLabel}
+              onChangeLocation={() => router.push('/profile/addresses' as any)}
+            />
+          </View>
+        ) : (
+          <>
+            {/* 5. Companies Section (Single Horizontal Row) */}
+            <View style={styles.sectionSpacer}>
+              <CompanyRow />
+            </View>
+            
+            {/* 6. Nearby Workers Section */}
+            <View style={styles.sectionSpacer}>
+              <NearbyWorkersList />
+            </View>
 
-        {/* 7. All Workers Section */}
-        <AllWorkersSection />
+            {/* 7. All Workers Section */}
+            <AllWorkersSection />
+          </>
+        )}
         
       </ScrollView>
     </View>

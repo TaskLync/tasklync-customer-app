@@ -117,20 +117,21 @@ export function mapOtpVerificationError(err: any): MappedOtpError {
 }
 
 /**
- * Maps backend / network responses to human-friendly OTP resend error messages.
+ * Maps backend / network responses to human-friendly initial OTP send error messages
+ * (used on the Phone Number screen).
  */
-export function mapOtpResendError(err: any): { message: string; isRateLimited: boolean } {
+export function mapOtpSendError(err: any): { message: string; isRateLimited: boolean } {
   if (!err) {
     return {
-      message: "Couldn't resend the code. Please try again.",
+      message: "Couldn't send the verification code. Please try again.",
       isRateLimited: false,
     };
   }
 
-  const status = typeof err.status === 'number' 
-    ? err.status 
-    : typeof err.response?.status === 'number' 
-    ? err.response.status 
+  const status = typeof err.status === 'number'
+    ? err.status
+    : typeof err.response?.status === 'number'
+    ? err.response.status
     : undefined;
 
   const rawCode = String(err.code || err.response?.data?.code || '').toUpperCase();
@@ -141,14 +142,17 @@ export function mapOtpResendError(err: any): { message: string; isRateLimited: b
     err.isTimeout ||
     rawCode === 'NETWORK_ERROR' ||
     rawCode === 'TIMEOUT' ||
+    rawCode === 'REQUEST_TIMEOUT' ||
     rawCode === 'ERR_NETWORK' ||
+    rawCode === 'ECONNABORTED' ||
     rawMessage.includes('network') ||
+    rawMessage.includes('timeout') ||
     rawMessage.includes('connection')
   );
 
   if (isNetwork) {
     return {
-      message: 'Connection problem. Check your internet and try again.',
+      message: 'Your internet connection is unavailable. Please check your connection and try again.',
       isRateLimited: false,
     };
   }
@@ -157,17 +161,49 @@ export function mapOtpResendError(err: any): { message: string; isRateLimited: b
     status === 429 ||
     rawCode.includes('RATE_LIMIT') ||
     rawCode.includes('TOO_MANY_ATTEMPTS') ||
+    rawCode.includes('COOLDOWN') ||
     rawMessage.includes('too many') ||
     rawMessage.includes('wait')
   ) {
     return {
-      message: 'Too many attempts. Please wait before trying again.',
+      message: 'Too many requests. Please wait a minute before requesting another code.',
       isRateLimited: true,
     };
   }
 
+  if (
+    status === 400 ||
+    status === 422 ||
+    rawCode.includes('INVALID_PHONE') ||
+    rawMessage.includes('invalid phone') ||
+    rawMessage.includes('valid phone')
+  ) {
+    return {
+      message: 'Please enter a valid Pakistani mobile number (e.g. 300 1234567).',
+      isRateLimited: false,
+    };
+  }
+
+  if (typeof status === 'number' && status >= 500) {
+    return {
+      message: "We're having trouble sending the code right now. Please try again in a moment.",
+      isRateLimited: false,
+    };
+  }
+
   return {
-    message: "Couldn't resend the code. Please try again.",
+    message: "Couldn't send the verification code. Please try again.",
     isRateLimited: false,
   };
+}
+
+/**
+ * Maps backend / network responses to human-friendly OTP resend error messages.
+ */
+export function mapOtpResendError(err: any): { message: string; isRateLimited: boolean } {
+  const mapped = mapOtpSendError(err);
+  if (mapped.message === "Couldn't send the verification code. Please try again.") {
+    return { message: "Couldn't resend the code. Please try again.", isRateLimited: mapped.isRateLimited };
+  }
+  return mapped;
 }

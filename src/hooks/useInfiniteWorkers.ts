@@ -5,6 +5,7 @@ import { searchApi } from '../services/api/search.api';
 import { NearbyWorkersParams } from '../types';
 import type { SearchSortOption } from '../types/search.types';
 import { useCustomerCoords } from './useCustomerCoords';
+import { useServiceArea } from './useServiceArea';
 import { roundCoordForQuery } from '../utils/locationUtils';
 import {
   FIRST_SEARCH_PAGE,
@@ -40,6 +41,7 @@ export const useInfiniteWorkers = (
   const queryClient = useQueryClient();
   // Same customer position as Nearby Workers. null = unknown (never a fixed city centre).
   const activeCoords = useCustomerCoords();
+  const { isOutsideServiceArea } = useServiceArea();
 
   const rawLat = params.lat ?? activeCoords?.lat;
   const rawLng = params.lng ?? activeCoords?.lng;
@@ -103,6 +105,7 @@ export const useInfiniteWorkers = (
     },
     initialPageParam: FIRST_SEARCH_PAGE as SearchPageParam,
     getNextPageParam: nextSearchPageParam,
+    enabled: !isOutsideServiceArea,
     staleTime: 30_000,
   });
 
@@ -116,11 +119,14 @@ export const useInfiniteWorkers = (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFetchNextPageError, error, queryClient, JSON.stringify(queryKey)]);
 
-  const workers = useMemo(() => mergeWorkerPages(data?.pages, isIndividualWorker), [data]);
-  const total = data?.pages[0]?.total ?? 0;
+  const workers = useMemo(
+    () => (isOutsideServiceArea ? [] : mergeWorkerPages(data?.pages, isIndividualWorker)),
+    [data, isOutsideServiceArea],
+  );
+  const total = isOutsideServiceArea ? 0 : (data?.pages[0]?.total ?? 0);
   const lastPage = data?.pages[data.pages.length - 1];
-  const reachedPageCap = isPageCapReached(lastPage);
-  const isEmpty = workers.length === 0 && !isLoading && !isError;
+  const reachedPageCap = isOutsideServiceArea ? false : isPageCapReached(lastPage);
+  const isEmpty = !isOutsideServiceArea && workers.length === 0 && !isLoading && !isError;
 
   // Warm the first few profiles once per distinct set (not on every render).
   const prefetchKey = workers
@@ -160,14 +166,15 @@ export const useInfiniteWorkers = (
   return {
     workers,
     total,
-    isLoading,
-    isLoadingMore: isFetchingNextPage,
+    isLoading: isOutsideServiceArea ? false : isLoading,
+    isLoadingMore: isOutsideServiceArea ? false : isFetchingNextPage,
     /** The latest "next page" request failed; already-loaded workers are kept. */
-    isLoadMoreError: isFetchNextPageError,
-    isRefreshing: isRefetching && !isFetchingNextPage,
-    isError,
+    isLoadMoreError: isOutsideServiceArea ? false : isFetchNextPageError,
+    isRefreshing: isOutsideServiceArea ? false : (isRefetching && !isFetchingNextPage),
+    isError: isOutsideServiceArea ? false : isError,
     error,
-    hasNextPage,
+    hasNextPage: isOutsideServiceArea ? false : hasNextPage,
+    isOutsideServiceArea,
     /** Older backend only: more workers exist than page numbers can reach (search narrows it). */
     reachedPageCap,
     loadMore,

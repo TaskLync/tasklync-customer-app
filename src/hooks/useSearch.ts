@@ -17,6 +17,7 @@ import {
 } from '../types/search.types';
 import { WorkerNearby } from '../types/worker.types';
 import { useCustomerCoords } from './useCustomerCoords';
+import { useServiceArea } from './useServiceArea';
 import { roundCoordForQuery } from '../utils/locationUtils';
 import { FIRST_SEARCH_PAGE, mergeWorkerPages, nextSearchPageParam, type SearchPageParam } from '../utils/workerPagination';
 import {
@@ -137,6 +138,7 @@ export const useSearch = (options: UseSearchOptions = {}) => {
   // Customer position (selected address, else device fix). null = unknown: geo params are then omitted
   // (never a fixed city centre).
   const activeLocation = useCustomerCoords();
+  const { isOutsideServiceArea } = useServiceArea();
   const lat = activeLocation?.lat;
   const lng = activeLocation?.lng;
 
@@ -193,15 +195,21 @@ export const useSearch = (options: UseSearchOptions = {}) => {
     initialPageParam: FIRST_SEARCH_PAGE as SearchPageParam,
     // keyset cursor when the backend provides one (no page cap); page numbers up to 50 otherwise
     getNextPageParam: nextSearchPageParam,
-    enabled: hasSearchIntent || Boolean(options.browseWhenIdle),
+    enabled: (hasSearchIntent || Boolean(options.browseWhenIdle)) && !isOutsideServiceArea,
     placeholderData: keepPreviousData,
     staleTime: 60 * 1000,
   });
 
   // Backend order and backend distance are used as received.
   // Repeats of a worker across pages (ranking moved while scrolling) are dropped; first occurrence wins.
-  const allWorkers = useMemo<WorkerNearby[]>(() => mergeWorkerPages(data?.pages), [data]);
-  const workers = useMemo(() => applyClientSideFilters(allWorkers, filters), [allWorkers, filters]);
+  const allWorkers = useMemo<WorkerNearby[]>(
+    () => (isOutsideServiceArea ? [] : mergeWorkerPages(data?.pages)),
+    [data, isOutsideServiceArea],
+  );
+  const workers = useMemo(
+    () => (isOutsideServiceArea ? [] : applyClientSideFilters(allWorkers, filters)),
+    [allWorkers, filters, isOutsideServiceArea],
+  );
   const isClientFiltered = hasClientSideFilters(filters);
 
   // A client-side filter can leave a page (or the whole first screen) empty while the backend still
@@ -216,8 +224,8 @@ export const useSearch = (options: UseSearchOptions = {}) => {
   }, [data]);
 
   // With a client-side filter the backend total counts workers we hide, so it is not exact.
-  const total = isClientFiltered ? workers.length : data?.pages[0]?.total ?? 0;
-  const totalPages = data?.pages[0]?.totalPages ?? 0;
+  const total = isOutsideServiceArea ? 0 : (isClientFiltered ? workers.length : data?.pages[0]?.total ?? 0);
+  const totalPages = isOutsideServiceArea ? 0 : (data?.pages[0]?.totalPages ?? 0);
 
   const resetFilters = useCallback(() => {
     setFilters(DEFAULT_FILTERS);
@@ -280,16 +288,17 @@ export const useSearch = (options: UseSearchOptions = {}) => {
     /** true when total only counts the results loaded so far (more pages may match). */
     isTotalPartial: isClientFiltered && Boolean(hasNextPage),
     totalPages,
-    isLoading: isLoading && (hasSearchIntent || Boolean(options.browseWhenIdle)),
-    isLoadingMore: isFetchingNextPage,
-    isRefetching,
+    isLoading: !isOutsideServiceArea && isLoading && (hasSearchIntent || Boolean(options.browseWhenIdle)),
+    isLoadingMore: !isOutsideServiceArea && isFetchingNextPage,
+    isRefetching: !isOutsideServiceArea && isRefetching,
     /** Showing the previous query's results while the new ones load. */
     isPlaceholderData,
-    isError,
+    isError: !isOutsideServiceArea && isError,
     error,
-    hasMore: Boolean(hasNextPage),
+    hasMore: !isOutsideServiceArea && Boolean(hasNextPage),
     loadMore: fetchNextPage,
     refetch,
     hasSearchIntent,
+    isOutsideServiceArea,
   };
 };

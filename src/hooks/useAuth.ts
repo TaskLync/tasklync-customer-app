@@ -1,45 +1,58 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'expo-router';
 import { authApi } from '../services/api/auth.api';
 import { userApi } from '../services/api/user.api';
 import { phoneSchema, nameSchema } from '../utils/validation';
 import { useAuthStore, useUIStore } from '../store';
 import { useQuery } from '@tanstack/react-query';
-import { mapOtpVerificationError, mapOtpResendError } from '../utils/authError';
+import { mapOtpVerificationError, mapOtpResendError, mapOtpSendError } from '../utils/authError';
 import { OTP_CONFIG } from '../config/otp.config';
+
+function getFirstZodMessage(zodError: any, fallback: string): string {
+  return (
+    zodError?.issues?.[0]?.message ??
+    zodError?.errors?.[0]?.message ??
+    fallback
+  );
+}
 
 export const useSendOtp = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
   const router = useRouter();
   const showToast = useUIStore((state) => state.showToast);
 
   const sendOtp = async (phone: string) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setIsLoading(true);
     setError(null);
     try {
       const parsed = phoneSchema.safeParse(phone);
       if (!parsed.success) {
-        setError((parsed.error as any).errors[0].message);
-        setIsLoading(false);
+        setError(getFirstZodMessage(parsed.error, 'Please enter a valid Pakistani mobile number.'));
         return;
       }
 
       const formattedPhone = `+92${parsed.data.substring(parsed.data.length - 10)}`;
-      
+
       await authApi.sendOtp(formattedPhone);
-      
+
       router.push({ pathname: '/(auth)/otp', params: { phone: formattedPhone } });
     } catch (err: any) {
-      const mapped = mapOtpResendError(err);
+      const mapped = mapOtpSendError(err);
       setError(mapped.message);
       showToast({ type: 'error', title: mapped.message });
     } finally {
+      inFlightRef.current = false;
       setIsLoading(false);
     }
   };
 
-  return { sendOtp, isLoading, error };
+  const clearError = () => setError(null);
+
+  return { sendOtp, isLoading, error, clearError };
 };
 
 export const useResendOtp = () => {
@@ -71,6 +84,13 @@ export const useVerifyOtp = () => {
   const [error, setError] = useState<string | null>(null);
   const [otpError, setOtpError] = useState(false);
   const router = useRouter();
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    };
+  }, []);
   
   const setTokens = useAuthStore((state) => state.setTokens);
   const setUser = useAuthStore((state) => state.setUser);
@@ -85,18 +105,30 @@ export const useVerifyOtp = () => {
     setOtpError(false);
 
     try {
+      if (!phone || !phone.trim()) {
+        const msg = 'Phone number is missing. Please go back and enter your number again.';
+        setError(msg);
+        return { success: false, error: msg, isOtpError: false };
+      }
+
       const response = await authApi.verifyOtp(phone, otp, 'user');
-      
+
+      if (!response?.accessToken || !response?.refreshToken) {
+        const msg = "We couldn't complete sign-in right now. Please try again.";
+        setError(msg);
+        return { success: false, error: msg, isOtpError: false };
+      }
+
       setTokens(response.accessToken, response.refreshToken);
       setUser(response.user);
       setIsNewUser(response.isNewUser);
-      
-      // Delay to let the confirmed success cascade animation play
-      setTimeout(() => {
-        console.log("OTP Response Payload:", JSON.stringify(response));
+
+      // Delay to let the confirmed success cascade animation play (never log tokens or PII)
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      navTimerRef.current = setTimeout(() => {
         const hasValidName = response.user?.name && response.user.name !== 'null' && response.user.name !== '' && response.user.name !== 'New User';
         const needsProfileSetup = response.isNewUser || !hasValidName;
-        
+
         if (needsProfileSetup) {
           router.replace('/(auth)/name');
         } else {
@@ -134,7 +166,7 @@ export const useUpdateName = () => {
     try {
       const parsed = nameSchema.safeParse(name);
       if (!parsed.success) {
-        setError((parsed.error as any).errors[0].message);
+        setError(getFirstZodMessage(parsed.error, 'Please enter a valid name.'));
         setIsLoading(false);
         return;
       }

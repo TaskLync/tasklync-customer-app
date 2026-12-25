@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuthStore, isSessionState } from '../store/auth.store';
 import { useCartStore } from '../store/cart.store';
+import { useServiceArea } from './useServiceArea';
+import { SERVICE_UNAVAILABLE_MESSAGE } from '../config/serviceArea.config';
 import {
   resolveBookNow,
   type BookableService,
@@ -21,6 +23,7 @@ export interface BookNowNotice {
  */
 export function useBookNow(worker: WorkerPublicProfile | undefined, services: WorkerServiceOffering[]) {
   const router = useRouter();
+  const { isOutsideServiceArea } = useServiceArea();
   const [chooserOpen, setChooserOpen] = useState(false);
   const [chooserServices, setChooserServices] = useState<BookableService[]>([]);
   const [conflictServices, setConflictServices] = useState<BookableService[] | null>(null);
@@ -84,6 +87,14 @@ export function useBookNow(worker: WorkerPublicProfile | undefined, services: Wo
 
   const start = useCallback(() => {
     if (!worker || busy.current) return;
+    if (isOutsideServiceArea) {
+      setNotice({
+        text: SERVICE_UNAVAILABLE_MESSAGE,
+        actionLabel: 'Change location',
+        onAction: () => router.push('/profile/addresses' as any),
+      });
+      return;
+    }
     busy.current = true;
     setIsStarting(true);
     setNotice(null);
@@ -138,7 +149,7 @@ export function useBookNow(worker: WorkerPublicProfile | undefined, services: Wo
         stop();
         return;
     }
-  }, [worker, services, router, goToSchedule, addAndContinue]);
+  }, [worker, services, router, goToSchedule, addAndContinue, isOutsideServiceArea]);
 
   const confirmReplaceCart = useCallback(() => {
     const chosen = conflictServices;

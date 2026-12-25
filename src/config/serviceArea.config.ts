@@ -35,7 +35,12 @@ export interface ServiceAreaValidationResult {
  * falls outside the supported operating area.
  */
 export const SERVICE_UNAVAILABLE_MESSAGE =
-  'Tasklync is currently available only in Faisalabad.';
+  'TaskLync is currently available in Faisalabad only.';
+
+export const SERVICE_AREA_EMPTY_TITLE = "We're not available in your area yet";
+
+export const SERVICE_AREA_EMPTY_DESCRIPTION =
+  "TaskLync currently provides home services in Faisalabad only. We're working on expanding to your area soon.";
 
 /**
  * Faisalabad City Center & Default Region Configuration
@@ -53,39 +58,43 @@ export const FAISALABAD_DEFAULT_REGION: MapRegion = {
 };
 
 /**
- * Greater Faisalabad Metropolitan Geofence Boundary Polygon
+ * Authoritative Faisalabad URBAN City Geofence Boundary Polygon (SRID 4326)
  *
- * Encompasses the entire Faisalabad metropolitan and industrial perimeter:
+ * Mirrors backend PostGIS migration `027_service_areas_geofencing.sql` verbatim.
+ * Encompasses urban Faisalabad city (not the full Faisalabad District):
  * - Clock Tower & Inner 8 Bazaars
- * - D-Ground, Peoples Colony 1 & 2, Batala Colony, Gulberg, Samanabad
- * - Madina Town, Susan Road, Kohinoor City, Jaranwala Road
- * - Ghulam Muhammad Abad, Narwala Road, Jhang Road
- * - Millat Town, Sargodha Road & Motorway M-4 Interchange
- * - Gutwala, Canal Expressway, Khurrianwala, FIEDMC / M-3 Industrial City
- * - Faisalabad International Airport (LYP)
- * - Samundri Road, Dijkot Road, and Satiana Road urban corridors
+ * - UAF, Gulberg, Jinnah Colony, Ghulam Muhammad Abad
+ * - D-Ground, Peoples Colony 1 & 2, Batala Colony, Samanabad
+ * - Madina Town, Susan Road, Kohinoor City, Jaranwala Road urban
+ * - Millat Town, FDA City, Narwala/Nishatabad, Jhang Road urban
+ * - Canal Road, Eden Valley, Wapda City, Gatwala
+ * - Satiana Road urban, Samundri Road urban, Faisalabad Airport (LYP)
+ *
+ * Excludes distant/rural areas: Chak 257 GB, Chak 257 RB, Dijkot, Samundri,
+ * Jaranwala, Tandlianwala, Gojra, Toba Tek Singh, Chak Jhumra, Khurrianwala,
+ * Chiniot, Lahore, etc.
  */
 export const FAISALABAD_POLYGON: GeoPoint[] = [
-  { lat: 31.5900, lng: 73.0500 }, // North: Sargodha Road / M-4 Interchange
-  { lat: 31.5900, lng: 73.1500 }, // North-Northeast: North of Chak Jhumra
-  { lat: 31.5600, lng: 73.2500 }, // Northeast: Sahianwala / FIEDMC North
-  { lat: 31.5200, lng: 73.3200 }, // East-Northeast: Khurrianwala East
-  { lat: 31.4500, lng: 73.3000 }, // East: Jaranwala Road outer
-  { lat: 31.3800, lng: 73.2500 }, // East-Southeast: Satiana Road outer
-  { lat: 31.3000, lng: 73.1800 }, // Southeast: Lower Satiana / Samundri Road link
-  { lat: 31.2600, lng: 73.1000 }, // South: Samundri Road Bypass
-  { lat: 31.2600, lng: 73.0200 }, // South-Southwest: Dijkot Road outer
-  { lat: 31.3200, lng: 72.9400 }, // Southwest: Faisalabad Airport / Jhang Road
-  { lat: 31.4000, lng: 72.9200 }, // West-Southwest: Jhang Road outer
-  { lat: 31.4800, lng: 72.9400 }, // West: Narwala Road outer
-  { lat: 31.5400, lng: 72.9800 }, // Northwest: Aminpur Road outer
+  { lat: 31.4880, lng: 73.0150 }, // NW: Narwala / Aminpur urban edge
+  { lat: 31.4420, lng: 72.9900 }, // WNW: Ghulam Muhammad Abad west edge
+  { lat: 31.3980, lng: 72.9680 }, // WSW: Jhang Road urban edge
+  { lat: 31.3520, lng: 72.9680 }, // SW: Faisalabad Airport (LYP) west
+  { lat: 31.3320, lng: 73.0250 }, // SSW: Airport south / Dijkot Rd urban edge
+  { lat: 31.3300, lng: 73.0950 }, // S: Samundri Road Bypass / Samanabad south
+  { lat: 31.3420, lng: 73.1550 }, // SSE: Satiana Road urban edge
+  { lat: 31.3850, lng: 73.1980 }, // ESE: Lower Canal / Jaranwala Rd urban edge
+  { lat: 31.4380, lng: 73.2080 }, // E: Canal Road / Eden Valley east
+  { lat: 31.4820, lng: 73.1950 }, // ENE: Gatwala / Wapda City east
+  { lat: 31.5080, lng: 73.1550 }, // NE: Canal Expressway / M-4 link
+  { lat: 31.5150, lng: 73.1050 }, // N: FDA City / Sargodha Road urban edge
+  { lat: 31.5080, lng: 73.0580 }, // NNW: Millat Town north / Motorway edge
 ];
 
 export const FAISALABAD_BOUNDING_BOX: BoundingBox = {
-  minLat: 31.24,
-  maxLat: 31.61,
-  minLng: 72.90,
-  maxLng: 73.34,
+  minLat: 31.32,
+  maxLat: 31.525,
+  minLng: 72.96,
+  maxLng: 73.22,
 };
 
 export const FAISALABAD_CITY: ServiceCity = {
@@ -119,9 +128,20 @@ export function isPointInBoundingBox(point: GeoPoint, box: BoundingBox): boolean
   );
 }
 
+function isPointOnSegment(p: GeoPoint, a: GeoPoint, b: GeoPoint): boolean {
+  const eps = 1e-9;
+  const cross = (p.lng - a.lng) * (b.lat - a.lat) - (p.lat - a.lat) * (b.lng - a.lng);
+  if (Math.abs(cross) > eps) return false;
+  const minLat = Math.min(a.lat, b.lat) - eps;
+  const maxLat = Math.max(a.lat, b.lat) + eps;
+  const minLng = Math.min(a.lng, b.lng) - eps;
+  const maxLng = Math.max(a.lng, b.lng) + eps;
+  return p.lat >= minLat && p.lat <= maxLat && p.lng >= minLng && p.lng <= maxLng;
+}
+
 /**
  * Point-in-Polygon (Ray Casting Algorithm / Jordan Curve Theorem)
- * Pre-filtered with bounding box for maximum performance.
+ * Includes exact polygon boundary edges to match PostGIS `ST_Covers`.
  */
 export function isPointInPolygon(point: GeoPoint, polygon: GeoPoint[]): boolean {
   if (polygon.length < 3) return false;
@@ -134,6 +154,10 @@ export function isPointInPolygon(point: GeoPoint, polygon: GeoPoint[]): boolean 
     const pI = polygon[i];
     const pJ = polygon[j];
     if (!pI || !pJ) continue;
+
+    if (isPointOnSegment(point, pI, pJ)) {
+      return true;
+    }
 
     const xi = pI.lat;
     const yi = pI.lng;
@@ -160,7 +184,15 @@ export function findServiceCityForLocation(
   if (!coords) return null;
   const lat = Number(coords.lat);
   const lng = Number(coords.lng);
-  if (isNaN(lat) || isNaN(lng) || (lat === 0 && lng === 0)) {
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180 ||
+    (lat === 0 && lng === 0)
+  ) {
     return null;
   }
 
